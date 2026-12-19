@@ -8,6 +8,6 @@ All the Rare apps in one place.
 
 <img src="docs/screenshot.png" width="760" alt="Rare Launcher">
 
-<sub><a href="https://github.com/1600miai-cmyk/rare-sniffer">Rare Sniffer</a> · <a href="https://github.com/1600miai-cmyk/rare-cutter">Rare Cutter</a> · <a href="https://github.com/1600miai-cmyk/rare-organizer">Rare Organizer</a> · <a href="https://github.com/1600miai-cmyk/very-rare-grabber">Very Rare Grabber</a> · <a href="docs/DEVELOPMENT.md">For developers</a></sub>
+<sub><a href="https://github.com/1600miai-cmyk/rare-sniffer">Rare Sniffer</a> · <a href="https://github.com/1600miai-cmyk/rare-cutter">Rare Cutter</a> · <a href="https://github.com/1600miai-cmyk/rare-organizer">Rare Organizer</a> · <a href="https://github.com/1600miai-cmyk/very-rare-grabber">Rare Grabber</a> · <a href="docs/DEVELOPMENT.md">For developers</a></sub>
 
 </div>
