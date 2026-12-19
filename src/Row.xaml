@@ -7,8 +7,10 @@
       <TextBlock x:Name="AppName" FontSize="17" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
       <TextBlock x:Name="Tagline" FontSize="13" Margin="0,3,0,0" Foreground="#9A9A9A" TextTrimming="CharacterEllipsis"/>
       <TextBlock x:Name="Status" FontSize="13" Margin="0,5,0,0" Foreground="#9A9A9A" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-      <Border x:Name="Track" Height="4" CornerRadius="2" Margin="0,9,12,1" Background="#2E2E2E" Visibility="Collapsed">
+      <Border x:Name="TrackSpace" ClipToBounds="True" Visibility="Collapsed">
+      <Border x:Name="Track" ClipToBounds="True" Height="4" CornerRadius="2" Margin="0,9,12,1" Background="#2E2E2E">
         <Border x:Name="Fill" CornerRadius="2" Background="White" HorizontalAlignment="Left" Width="0"/>
+      </Border>
       </Border>
     </StackPanel>
     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">

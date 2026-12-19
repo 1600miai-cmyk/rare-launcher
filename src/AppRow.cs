@@ -24,9 +24,10 @@ sealed class AppRow {
     Release release;
     CancellationTokenSource download;
     string problem;
-    bool confirming, checking;
+    bool confirming, checking, working, sweeping;
 
     public readonly Border View;
+    public string Section { get { return app.section; } }
     public bool Busy { get; private set; }
     public bool HasUpdate { get { return installed != null && release != null && release.Version > installed.Version; } }
     public bool IsInstalled { get { return installed != null; } }
@@ -47,6 +48,7 @@ sealed class AppRow {
         uninstall = Setup("Uninstall", Uninstall);
         cancel = Setup("Cancel", CancelDownload);
         confirm.Tick += delegate { StopConfirming(); Refresh(); };
+        Motion.AttachCard(View, Find<Image>("Icon"));
         ShowIcon();
         Refresh();
     }
@@ -90,7 +92,8 @@ sealed class AppRow {
             release = await Task.Run(() => github.Latest(app.repo, app.installer));
             if (release == null) answer = "Not published yet.";
         } catch (Exception e) {
-            reached = !(e is WebException);
+            var web = e as WebException;
+            reached = web == null || web.Response != null;   // a refusal is still an answer
             answer = Explain(e);
         }
         checking = false;
@@ -113,20 +116,28 @@ sealed class AppRow {
         bool idle = !Busy;
         if (idle) {
             installed = LocalApps.Find(app);
-            status.Text = Describe();
+            Motion.Say(status, Describe());
         }
         install.IsEnabled = release != null;
-        Show(install, idle && installed == null);
-        Show(update, idle && HasUpdate);
-        Show(open, idle && installed != null);
-        Show(uninstall, idle && installed != null);
-        Show(cancel, download != null);
-        Show(track, download != null);
+        Motion.Show(install, idle && installed == null);
+        Motion.Show(update, idle && HasUpdate);
+        Motion.Show(open, idle && installed != null);
+        Motion.Show(uninstall, idle && installed != null);
+        Motion.Show(cancel, download != null);
+        ShowProgress();
         Changed();
     }
 
-    static void Show(UIElement element, bool visible) {
-        element.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+    // The bar follows the download, then sweeps while the installer works without giving a percentage.
+    void ShowProgress() {
+        if (Busy != working) {
+            working = Busy;
+            Motion.Unfold(Find<Border>("TrackSpace"), working, null);
+        }
+        bool sweep = working && download == null;
+        if (sweep && !sweeping) Motion.Sweep(fill, track.ActualWidth);
+        if (sweeping && !sweep) Motion.Fill(fill, 0);   // otherwise it would go on unseen
+        sweeping = sweep;
     }
 
     string Describe() {
@@ -148,7 +159,7 @@ sealed class AppRow {
         StopConfirming();
         download = new CancellationTokenSource();
         var token = download.Token;
-        status.Text = "Starting download…";
+        Motion.Say(status, "Starting download…");
         Refresh();
         Progress(0);
         try {
@@ -160,10 +171,11 @@ sealed class AppRow {
             using (var setup = await Task.Run(() => github.Download(wanted, progress, token))) {
                 token.ThrowIfCancellationRequested();
                 EndDownload();   // the installer takes over: from here it must not be interrupted
-                status.Text = verb;
+                Motion.Say(status, verb);
                 Refresh();
                 await Task.Run(() => LocalApps.Install(app, wanted, setup));
             }
+            Motion.Pop(Find<Image>("Icon"));
         } catch (OperationCanceledException) {
             problem = "Download cancelled.";
         } catch (Exception e) {
@@ -183,7 +195,7 @@ sealed class AppRow {
 
     void Progress(int percent) {
         track.UpdateLayout();
-        fill.Width = track.ActualWidth * percent / 100;
+        Motion.Fill(fill, track.ActualWidth * percent / 100);
     }
 
     void Open() {
@@ -199,7 +211,7 @@ sealed class AppRow {
         if (Busy) return;
         if (!confirming) {
             confirming = true;
-            uninstall.Content = "Confirm";
+            Motion.Label(uninstall, "Confirm");
             confirm.Start();
             Refresh();
             return;
@@ -207,7 +219,7 @@ sealed class AppRow {
         Busy = true;
         problem = null;
         StopConfirming();
-        status.Text = "Removing…";
+        Motion.Say(status, "Removing…");
         Refresh();
         try { await Task.Run(() => LocalApps.Uninstall(app)); }
         catch (Exception e) { problem = Explain(e); }
@@ -218,7 +230,7 @@ sealed class AppRow {
     void StopConfirming() {
         confirm.Stop();
         confirming = false;
-        uninstall.Content = "Uninstall";
+        Motion.Label(uninstall, "Uninstall");
     }
 
     public void CancelDownload() { if (download != null) download.Cancel(); }

@@ -14,7 +14,8 @@
     "repo": "rare-sniffer",
     "versionFile": "package.json",
     "versionPattern": "\"version\":\\s*\"(\\d+\\.\\d+\\.\\d+)\"",
-    "build": ["node --test test/scanner.test.js test/cleaner.test.js", "node tools/build-installer.mjs"],
+    "build": ["npm test", "node tools/build-installer.mjs"],
+    "icon": "build/icon.ico",
     "output": "dist",
     "installer": "RareSniffer-Setup-{version}.exe",
     "extras": []
@@ -24,7 +25,8 @@
     "repo": "rare-cutter",
     "versionFile": "src/RareCut.cs",
     "versionPattern": "AssemblyVersion\\(\"(\\d+\\.\\d+)\\.0\\.0\"\\)",
-    "build": ["./build.ps1", "& $env:ISCC RareCut.iss"],
+    "build": ["./build.ps1", "exit (Start-Process bin/RareCut.exe -ArgumentList '--test' -Wait -PassThru).ExitCode", "& $env:ISCC RareCut.iss"],
+    "icon": "design/RareCutter.ico",
     "output": "bin",
     "installer": "RareCut-Setup-v{version}.exe",
     "extras": ["dependencies/engine.zip", "dependencies/CutterMenu.msix"]

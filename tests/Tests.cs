@@ -20,12 +20,19 @@ static class Tests {
         id = "rare-test", name = "Rare Test", tagline = "A stand-in app.", repo = "rare-test",
         installer = "RareTest-Setup-{version}.exe", type = "nsis", uninstallKey = "RareTest", exe = "RareTest.exe"
     };
+    static readonly string Goodbye = Path.Combine(Work, "launcher-removed.txt");
     static int failures;
 
     [STAThread]
     static int Main(string[] args) {
         Catalog.CacheFile = Path.Combine(Work, "test-catalog.json");
         if (args.Contains("--demo")) { Program.Run(new FakeGitHub(), new List<AppEntry> { Demo }); return 0; }
+        if (args.Contains("--demo-section")) { Demo.section = "Miscellaneous"; Program.Run(new FakeGitHub(), new List<AppEntry> { Demo }); return 0; }
+        if (args.Contains("--demo-scramble")) { ScrambleDemo(); return 0; }
+        if (args.Contains("--demo-uninstall")) {
+            Program.Run(() => new UninstallWindow(new List<AppEntry> { Demo }, () => false, () => File.WriteAllText(Goodbye, "")).View);
+            return 0;
+        }
         if (args.Contains("--online")) { Online(); return failures; }
         if (LocalApps.Find(Demo) != null) LocalApps.Uninstall(Demo);
         Check("versions compare across formats", VersionsCompare);
@@ -33,13 +40,20 @@ static class Tests {
         Check("unsafe catalog values are refused", UnsafeCatalog);
         Check("a damaged local catalog falls back to the bundled one", DamagedCache);
         Check("releases are read and unverifiable ones refused", Releases);
+        Check("GitHub's limited API is asked once per version", QuotaIsSaved);
         Check("only GitHub addresses are accepted", Addresses);
         Check("altered, short, long and cancelled downloads are refused", Downloads);
         Check("uninstall commands are read with and without quotes", Commands);
         Check("install, update and uninstall for real", InstallCycle);
         Check("a self-update waits for the app to close, then reopens it", SelfUpdate);
         Check("a failed self-update restores and reopens the old version", FailedUpdate);
+        Check("the installer window installs, waits for the app to close and updates", SetupCycle);
+        Check("the window opened from Windows' settings removes the app", RemoveCycle);
+        Check("the uninstall window removes the launcher alone or with its apps", UninstallChoice);
+        Check("springs start at 0, end at 1 and only bounce when asked", Springs);
+        Check("scrambled text always settles on the real phrase", ScrambledText);
         Check("the whole cycle works from the window", WindowCycle);
+        Check("a section stays folded until it is clicked", FoldedSection);
         Console.WriteLine(failures == 0 ? "All tests passed." : failures + " test(s) failed.");
         return failures;
     }
@@ -89,6 +103,11 @@ static class Tests {
     static void DamagedCache() {
         File.WriteAllText(Catalog.CacheFile, "not json");
         True(Catalog.Local().Count > 0, "a usable list");
+        string bundled = Assets.Text("catalog.json");
+        string older = bundled.Replace("\"revision\": 1,", "").Replace("Rare Cutter", "Old name");
+        True(Catalog.IsOutdated(older) && !Catalog.IsOutdated(bundled), "an older list is recognised");
+        File.WriteAllText(Catalog.CacheFile, older);
+        True(Catalog.Local().All(a => a.name != "Old name"), "an older saved list is ignored");
         File.Delete(Catalog.CacheFile);
     }
 
@@ -110,6 +129,34 @@ static class Tests {
         True(!GitHub.IsGitHub(new Uri("http://github.com/x")), "no plain http");
         True(!GitHub.IsGitHub(new Uri("https://evilgithubusercontent.com/x")), "no lookalike");
         True(!GitHub.IsGitHub(new Uri("https://github.com.evil.com/x")), "no lookalike");
+    }
+
+    sealed class CountedGitHub : GitHub {
+        public string Tag = "v1.0.0";
+        public int Asked;
+        protected override bool LatestTag(string repo, out string tag) { tag = Tag; return true; }
+        protected override string ReleaseText(string repo) {
+            Asked++;
+            return "{\"tag_name\":\"" + Tag + "\",\"assets\":[{\"name\":\"x.exe\",\"size\":5,\"digest\":\"sha256:" + new string('a', 64) + "\"}]}";
+        }
+    }
+
+    static void QuotaIsSaved() {
+        string tag;
+        const string releases = "https://github.com/1600miai-cmyk/rare-test/releases";
+        True(GitHub.ReadTag(releases + "/tag/v2.1.0", "rare-test", out tag) && tag == "v2.1.0", "the tag is read");
+        True(!GitHub.ReadTag(releases, "rare-test", out tag) && tag == null, "nothing published");
+        True(GitHub.ReadTag("https://evil.com/releases/tag/v9.0", "rare-test", out tag) && tag == null, "another address is ignored");
+        string saved = Path.Combine(Work, "release-rare-test.json");
+        File.Delete(saved);
+        for (int i = 0; i < 30; i++) True(new CountedGitHub().Latest("rare-test", "x.exe").Version == V("1.0.0"), "1.0.0 is found");
+        var github = new CountedGitHub();
+        True(github.Latest("rare-test", "x.exe") != null && github.Asked == 0, "the saved answer is used");
+        github.Tag = "v1.1.0";
+        True(github.Latest("rare-test", "x.exe").Version == V("1.1.0") && github.Asked == 1, "a new version is asked once");
+        File.WriteAllText(saved, "damaged");
+        True(github.Latest("rare-test", "x.exe").Version == V("1.1.0") && github.Asked == 2, "a damaged answer is asked again");
+        File.Delete(saved);
     }
 
     static void Downloads() {
@@ -226,6 +273,146 @@ static class Tests {
                 WaitFor(() => LocalApps.Find(Demo) == null ? "gone" : null, "removed from the window");
                 demo.CloseMainWindow();
                 True(demo.WaitForExit(10000) && demo.ExitCode == 0, "the window closes cleanly");
+            } finally { if (!demo.HasExited) demo.Kill(); }
+        }
+    }
+
+    // The same installer, used by hand.
+    static void SetupCycle() {
+        UseSetup("1.0.0", (setup, window) => {
+            True(LocalApps.Find(Demo) == null, "nothing is installed before the click");
+            Click(window, "Install");
+            Click(window, "Open Rare Test");
+            True(LocalApps.Find(Demo).Version == V("1.0.0"), "1.0.0 is installed");
+            True(setup.WaitForExit(10000) && setup.ExitCode == 0, "the installer closes after opening the app");
+        });
+        var app = WaitFor(() => Process.GetProcessesByName("RareTest").FirstOrDefault(), "the app opens");
+        UseSetup("1.1.0", (setup, window) => {
+            Click(window, "Update");
+            WaitText(window, "Rare Test is open. Close it to continue.");
+            True(!app.HasExited && LocalApps.Find(Demo).Version == V("1.0.0"), "the open app is left alone");
+            app.Kill();
+            app.WaitForExit();
+            WaitText(window, "Open Rare Test");
+            True(LocalApps.Find(Demo).Version == V("1.1.0"), "1.1.0 is installed");
+            Click(window, "Close");
+            True(setup.WaitForExit(10000), "the installer closes");
+        });
+        UseSetup("1.0.0", (setup, window) => {
+            WaitText(window, "Version 1.1 is installed. This one is older.");
+            Click(window, "Close");
+        });
+        True(!Directory.EnumerateDirectories(Path.GetTempPath(), "RareSetup-*").Any(), "no temporary file is left");
+        LocalApps.Uninstall(Demo);
+    }
+
+    static void RemoveCycle() {
+        var github = new FakeGitHub();
+        var release = github.Latest(Demo.repo, Demo.installer);
+        using (var setup = github.Download(release, new Progress<int>(), CancellationToken.None)) LocalApps.Install(Demo, release, setup);
+        var installed = LocalApps.Find(Demo);
+        True(Path.GetFileName(installed.Uninstaller) == "RareUninstall.exe", "Windows opens our window");
+        LocalApps.Open(installed);
+        var app = WaitFor(() => Process.GetProcessesByName("RareTest").FirstOrDefault(), "the app opens");
+        using (var process = Process.Start(new ProcessStartInfo(installed.Uninstaller) { UseShellExecute = false })) {
+            try {
+                var window = WaitFor(() => Process.GetProcesses().Where(p => p.ProcessName.StartsWith("RareUninstall-") && p.MainWindowHandle != IntPtr.Zero)
+                    .Select(p => AutomationElement.FromHandle(p.MainWindowHandle)).FirstOrDefault(), "the window opens from a temporary copy");
+                Click(window, "Uninstall");
+                WaitText(window, "Rare Test is open. Close it to continue.");
+                True(LocalApps.Find(Demo) != null, "nothing is removed while the app is open");
+                app.Kill();
+                app.WaitForExit();
+                True(process.WaitForExit(30000) && process.ExitCode == 0, "the window says goodbye and closes");
+            } finally { if (!process.HasExited) process.Kill(); }
+        }
+        True(LocalApps.Find(Demo) == null && !Directory.Exists(installed.Folder), "the app and its folder are gone");
+    }
+
+    static void UninstallChoice() {
+        var github = new FakeGitHub();
+        var release = github.Latest(Demo.repo, Demo.installer);
+        using (var setup = github.Download(release, new Progress<int>(), CancellationToken.None)) LocalApps.Install(Demo, release, setup);
+        UseUninstaller(window => Click(window, "Only the launcher"));
+        True(LocalApps.Find(Demo) != null, "the app stays");
+        UseUninstaller(window => {
+            WaitText(window, "Also installed: Rare Test.");
+            Click(window, "Launcher and all apps");
+            WaitText(window, "This also removes Rare Test.");
+            True(LocalApps.Find(Demo) != null, "nothing is removed before the confirmation");
+            Click(window, "Confirm");
+        });
+        True(LocalApps.Find(Demo) == null, "the app is gone too");
+    }
+
+    static void UseUninstaller(Action<AutomationElement> use) {
+        File.Delete(Goodbye);
+        using (var process = Process.Start(new ProcessStartInfo(typeof(Tests).Assembly.Location, "--demo-uninstall") { UseShellExecute = false })) {
+            try {
+                use(WaitFor(() => { process.Refresh(); return process.MainWindowHandle == IntPtr.Zero ? null : AutomationElement.FromHandle(process.MainWindowHandle); }, "the window opens"));
+                True(process.WaitForExit(30000) && File.Exists(Goodbye), "the launcher is removed last");
+            } finally { if (!process.HasExited) process.Kill(); }
+        }
+        File.Delete(Goodbye);
+    }
+
+    static void UseSetup(string version, Action<Process, AutomationElement> use) {
+        using (var setup = Process.Start(new ProcessStartInfo(Path.Combine(Work, "RareTest-Setup-" + version + ".exe")) { UseShellExecute = false })) {
+            try {
+                use(setup, WaitFor(() => { setup.Refresh(); return setup.MainWindowHandle == IntPtr.Zero ? null : AutomationElement.FromHandle(setup.MainWindowHandle); }, "the installer opens"));
+            } finally { if (!setup.HasExited) setup.Kill(); }
+        }
+    }
+
+    static void Springs() {
+        foreach (double bounce in new[] { 0, .12, .4 }) {
+            var spring = new Spring(400, bounce);
+            var path = Enumerable.Range(0, 1001).Select(i => spring.Ease(i / 1000.0)).ToArray();
+            True(path[0] == 0 && path[1000] == 1, "the ends are exact");
+            True(Math.Abs(path[999] - 1) < .002, "it arrives without a jump");
+            True(path.Max() > 1.0005 == bounce > 0, "it goes past its target only with a bounce");
+        }
+    }
+
+    static void ScrambledText() {
+        const string first = "See what fills your disk.", second = "Trim a clip.";
+        var line = new Scramble(first, second);
+        line.Advance(.1);
+        True(line.Shown.Length == first.Length && line.Shown != first, "it starts scrambled");
+        True(first.Select((c, i) => c != ' ' || line.Shown[i] == ' ').All(ok => ok), "spaces stay spaces");
+        for (int i = 0; i < 80; i++) line.Advance(.02);
+        True(line.Shown == first, "the first phrase settles");
+        line.Advance(3);
+        True(line.Phrase == second && line.Shown.Length == first.Length, "the next one decodes over the longer one");
+        for (int i = 0; i < 80; i++) line.Advance(.02);
+        True(line.Shown == second, "the extra letters are gone");
+    }
+
+    static void ScrambleDemo() {
+        var line = new Scramble("See what fills your disk.", "Trim a clip and export it.", "All in one place.") {
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center, VerticalAlignment = System.Windows.VerticalAlignment.Center
+        };
+        new System.Windows.Application().Run(new System.Windows.Window {
+            Title = "Scramble text", Width = 760, Height = 320, Background = System.Windows.Media.Brushes.Black, Content = line,
+            FontFamily = new System.Windows.Media.FontFamily("Helvetica Neue, Helvetica, Arial"), FontSize = 32,
+            WindowStartupLocation = System.Windows.WindowStartupLocation.CenterScreen
+        });
+    }
+
+    static void FoldedSection() {
+        var start = new ProcessStartInfo(typeof(Tests).Assembly.Location, "--demo-section") { UseShellExecute = false };
+        using (var demo = Process.Start(start)) {
+            try {
+                var window = WaitFor(() => { demo.Refresh(); return demo.MainWindowHandle == IntPtr.Zero ? null : AutomationElement.FromHandle(demo.MainWindowHandle); }, "the window opens");
+                Func<string, AutomationElement> find = name => window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name));
+                var bar = (TogglePattern)WaitFor(() => find("Miscellaneous"), "the bar").GetCurrentPattern(TogglePattern.Pattern);
+                True(find("Rare Test") == null, "the app is hidden at first");
+                bar.Toggle();
+                WaitFor(() => find("Install Rare Test"), "the app appears");
+                bar.Toggle();
+                WaitFor(() => find("Install Rare Test") == null ? "hidden" : null, "the app hides again");
+                demo.CloseMainWindow();
+                True(demo.WaitForExit(10000), "the window closes");
             } finally { if (!demo.HasExited) demo.Kill(); }
         }
     }

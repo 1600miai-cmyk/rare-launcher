@@ -27,7 +27,7 @@ $project = (Get-Content -Raw -Encoding UTF8 "$PSScriptRoot\projects.json" | Conv
 if (!$project) { throw "Unknown app: $App. Add it to tools\projects.json." }
 $git = Find-Tool 'git.exe' "$env:ProgramFiles\Git\cmd\git.exe"
 $gh = Find-Tool 'gh.exe' "$env:USERPROFILE\RareSniffer-Tools\gh\bin\gh.exe", "$env:ProgramFiles\GitHub CLI\gh.exe"
-$env:ISCC = Find-Tool 'ISCC.exe' "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+if (!$env:ISCC) { $env:ISCC = Find-Tool 'ISCC.exe' "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" }
 if (!$git) { throw 'Git is missing.' }
 if ($Publish -and !$gh) { throw 'GitHub CLI is missing.' }
 if (($project.build -match 'ISCC') -and !$env:ISCC) { throw 'Inno Setup 6 is missing. Install it from https://jrsoftware.org/isdl.php' }
@@ -63,6 +63,7 @@ try {
         if ($LASTEXITCODE) { throw "Build step failed: $step" }
     }
     if (!(Test-Path -LiteralPath $installer)) { throw "The build did not create $installer." }
+    if ($project.icon) { & "$PSScriptRoot\wrap.ps1" $App $version $installer $project.icon }   # the window every Rare app shares
     $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLower()
     $sums = Join-Path $project.output 'SHA256SUMS.txt'
     [IO.File]::WriteAllText((Join-Path (Get-Location) $sums), "$hash  $(Split-Path $installer -Leaf)`n")
