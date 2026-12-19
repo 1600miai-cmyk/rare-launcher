@@ -19,7 +19,7 @@ sealed class MainWindow {
 
     public readonly Window View;
     readonly GitHub github;
-    readonly Button update;
+    readonly Button update, checkLauncher;
     readonly Border newVersion;
     readonly TextBlock hint;
     readonly StackPanel list;
@@ -34,6 +34,7 @@ sealed class MainWindow {
         this.github = github;
         using (var layout = Assets.Open("Window.xaml")) View = (Window)XamlReader.Load(layout);
         update = Find<Button>("Update");
+        checkLauncher = Find<Button>("CheckLauncher");
         newVersion = Find<Border>("NewVersion");
         hint = Find<TextBlock>("HeroHint");
         list = Find<StackPanel>("Apps");
@@ -82,7 +83,7 @@ sealed class MainWindow {
     }
 
     void Summarize() {
-        update.IsEnabled = !checking && launcherDownload == null && !rows.Any(r => r.Busy);
+        checkLauncher.IsEnabled = update.IsEnabled = !checking && launcherDownload == null && !rows.Any(r => r.Busy);
         if (launcherDownload != null) return;   // the launcher's own progress is on screen
         int updates = rows.Count(r => r.HasUpdate);
         Motion.Say(hint, checking ? "Checking for updates…" :
@@ -163,18 +164,40 @@ sealed class MainWindow {
         }
     }
 
-    async Task CheckLauncher() {
+    /// <summary>The same for the launcher alone, from the panel about it: the answer is written on the button.</summary>
+    async void CheckLauncherOnly() {
+        if (launcherRelease != null) {
+            Find<Popup>("InfoPanel").IsOpen = false;
+            UpdateLauncher();
+            return;
+        }
+        if (checking || launcherDownload != null) return;
+        checking = true;
+        Summarize();
+        checkLauncher.Content = "Checking…";
+        bool reached = await CheckLauncher();
+        checking = false;
+        if (launcherRelease == null) checkLauncher.Content = reached ? "The launcher is up to date" : "GitHub cannot be reached. Try again";
+        Summarize();
+    }
+
+    /// <summary>False when GitHub is out of reach.</summary>
+    async Task<bool> CheckLauncher() {
+        bool reached = true;
         try {
             var latest = await Task.Run(() => github.Latest(GitHub.LauncherRepo, GitHub.LauncherInstaller));
             launcherRelease = latest != null && latest.Version > Current ? latest : null;
         } catch (Exception) {
             launcherRelease = null;   // the apps already say when GitHub is out of reach
+            reached = false;
         }
         ResetLauncherButton();
+        return reached;
     }
 
     void ResetLauncherButton() {
         update.Content = "Update";
+        checkLauncher.Content = launcherRelease == null ? "Check for launcher updates" : "Update to version " + Versions.Show(launcherRelease.Version);
         update.ToolTip = launcherRelease == null ? "Look for new apps and updates" :
             "Version " + Versions.Show(launcherRelease.Version) + ". The launcher restarts by itself.";
     }
@@ -184,7 +207,7 @@ sealed class MainWindow {
         if (wanted == null || checking || launcherDownload != null || rows.Any(r => r.Busy)) return;
         launcherDownload = new CancellationTokenSource();
         var token = launcherDownload.Token;
-        list.IsEnabled = update.IsEnabled = false;
+        list.IsEnabled = update.IsEnabled = checkLauncher.IsEnabled = false;
         Motion.Say(hint, "Updating the launcher. It restarts by itself.");
         string problem;
         try {
@@ -211,13 +234,17 @@ sealed class MainWindow {
         var panel = Find<Popup>("InfoPanel");
         WindowChrome.SetIsHitTestVisibleInChrome(info, true);
         Find<TextBlock>("InfoVersion").Text = "Version " + Versions.Show(Current);
-        panel.Opened += delegate { Motion.Reveal(Find<Border>("InfoCard")); };
+        panel.Opened += delegate {
+            if (!checking && launcherDownload == null) ResetLauncherButton();   // an earlier answer may be out of date
+            Motion.Reveal(Find<Border>("InfoCard"));
+        };
         View.Deactivated += delegate { panel.IsOpen = false; };
         View.PreviewKeyDown += (sender, e) => {
             if (!panel.IsOpen || e.Key != Key.Escape) return;
             panel.IsOpen = false;
             e.Handled = true;
         };
+        checkLauncher.Click += delegate { CheckLauncherOnly(); };
         Find<Button>("OpenGitHub").Click += delegate {
             panel.IsOpen = false;
             using (Process.Start("https://github.com/" + GitHub.Owner + "?tab=repositories")) { }

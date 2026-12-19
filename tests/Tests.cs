@@ -64,6 +64,7 @@ static class Tests {
         Check("an app too recent for this Windows says so", OldWindows);
         Check("the Update button finds a new app and says when all is up to date", UpdateButton);
         Check("a newer launcher is offered at opening, later or now", NewLauncher);
+        Check("the panel about the launcher checks and updates the launcher", LauncherPanel);
         Check("springs start at 0, end at 1 and only bounce when asked", Springs);
         Check("scrambled text always settles on the real phrase", ScrambledText);
         Check("the whole cycle works from the window", WindowCycle);
@@ -483,6 +484,35 @@ static class Tests {
         });
     }
 
+    // The panel is a window of its own for Windows.
+    static void ClickInPanel(Process demo, string name) {
+        var mine = new PropertyCondition(AutomationElement.ProcessIdProperty, demo.Id);
+        var button = WaitFor(() => AutomationElement.RootElement.FindAll(TreeScope.Children, mine).Cast<AutomationElement>()
+            .Select(w => Named(w, name)).FirstOrDefault(b => b != null && b.Current.IsEnabled), name);
+        ((InvokePattern)button.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+    }
+
+    static void OpenPanel(AutomationElement window) {
+        ((TogglePattern)WaitFor(() => Named(window, "About Rare Launcher"), "the i button").GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+    }
+
+    static void LauncherPanel() {
+        UseDemo("", (demo, window) => {
+            WaitText(window, "Pick an app. It installs in one click.");
+            OpenPanel(window);
+            ClickInPanel(demo, "Check for launcher updates");
+            ClickInPanel(demo, "The launcher is up to date");   // a second click checks again
+            ClickInPanel(demo, "The launcher is up to date");
+        });
+        UseDemo("--newer", (demo, window) => {
+            Click(window, "Later");
+            OpenPanel(window);
+            ClickInPanel(demo, "Update to version 99.0");
+            True(demo.WaitForExit(20000), "the old launcher closes");
+        });
+        CloseNewLauncher();
+    }
+
     static void NewLauncher() {
         UseDemo("--newer", (demo, window) => {
             WaitText(window, "Rare Launcher 99.0 is ready.");
@@ -495,6 +525,10 @@ static class Tests {
             Click(window, "Update Rare Launcher");
             True(demo.WaitForExit(20000), "the old launcher closes");
         });
+        CloseNewLauncher();
+    }
+
+    static void CloseNewLauncher() {
         var reopened = WaitFor(() => Process.GetProcessesByName("RareTest").FirstOrDefault(), "the new launcher opens by itself");
         reopened.Kill();
         reopened.WaitForExit();

@@ -32,6 +32,7 @@
                 </DockPanel>
                 <TextBlock Margin="3,0,3,9" TextWrapping="Wrap" Foreground="#5F5F5F"
                            Text="Apps and updates come straight from GitHub. Each download is checked before it is installed."/>
+                <Button x:Name="CheckLauncher" Style="{StaticResource CardRow}" Content="Check for launcher updates" AutomationProperties.LiveSetting="Polite"/>
                 <Button x:Name="OpenGitHub" Style="{StaticResource CardRow}" Content="See all projects on GitHub"/>
               </StackPanel>
             </Border>

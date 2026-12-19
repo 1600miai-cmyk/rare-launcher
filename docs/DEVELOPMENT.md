@@ -13,6 +13,7 @@ Une petite application Windows pour installer, mettre à jour, ouvrir et désins
 - **Uninstall** demande une confirmation, puis lance le désinstalleur de l'app.
 - Si une app est ouverte, le launcher demande de la fermer. Il ne la ferme de force que si la personne clique sur **Close it now**, pendant la désinstallation complète.
 - Le bouton **Update**, en haut, cherche les nouvelles apps et les mises à jour. Si une nouvelle version du launcher existe, il se remplace et se rouvre seul. Une fenêtre le propose aussi à l'ouverture (**Update** ou **Later**).
+- La petite fenêtre « i » a son propre bouton, **Check for launcher updates**, qui ne regarde que le launcher et le met à jour.
 - Chaque app garde son propre bouton **Update**.
 
 ## Ajouter une app
