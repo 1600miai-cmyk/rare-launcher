@@ -25,9 +25,6 @@
     <Setter Property="Foreground" Value="Black"/>
     <Setter Property="BorderBrush" Value="Transparent"/>
   </Style>
-  <Style x:Key="LightPill" TargetType="Button" BasedOn="{StaticResource PrimaryPill}">
-    <Setter Property="Background" Value="#D6D6D6"/>
-  </Style>
   <Style x:Key="QuietPill" TargetType="Button" BasedOn="{StaticResource Pill}">
     <Setter Property="Background" Value="#111111"/>
     <Setter Property="Foreground" Value="#8C8C8C"/>
