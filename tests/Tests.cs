@@ -492,29 +492,40 @@ static class Tests {
     }
 
     // The panel is a window of its own for Windows.
-    static void ClickInPanel(Process demo, string name) {
+    static void ClickInPanel(Process demo, TogglePattern info, string name) {
         var mine = new PropertyCondition(AutomationElement.ProcessIdProperty, demo.Id);
-        var button = WaitFor(() => AutomationElement.RootElement.FindAll(TreeScope.Children, mine).Cast<AutomationElement>()
-            .Select(w => Named(w, name)).FirstOrDefault(b => b != null && b.Current.IsEnabled), name);
+        var button = WaitFor(() => {
+            if (info.Current.ToggleState == ToggleState.Off) throw new PanelClosed();
+            return AutomationElement.RootElement.FindAll(TreeScope.Children, mine).Cast<AutomationElement>()
+                .Select(w => Named(w, name)).FirstOrDefault(b => b != null && b.Current.IsEnabled);
+        }, name);
         ((InvokePattern)button.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
     }
 
-    static void OpenPanel(AutomationElement window) {
-        ((TogglePattern)WaitFor(() => Named(window, "About Rare Launcher"), "the i button").GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+    sealed class PanelClosed : Exception { public PanelClosed() : base("The panel closed: another window came in front.") { } }
+
+    // The panel closes when another window comes in front, for example when someone uses the PC during the tests: open it again.
+    static void UsePanel(Process demo, AutomationElement window, params string[] clicks) {
+        const int tries = 5;
+        var info = (TogglePattern)WaitFor(() => Named(window, "About Rare Launcher"), "the i button").GetCurrentPattern(TogglePattern.Pattern);
+        for (int left = tries; ; left--) {
+            info.Toggle();
+            try {
+                foreach (string name in clicks) ClickInPanel(demo, info, name);
+                return;
+            } catch (PanelClosed) { if (left == 1) throw; }
+        }
     }
 
     static void LauncherPanel() {
         UseDemo("", (demo, window) => {
             WaitText(window, "Pick an app. It installs in one click.");
-            OpenPanel(window);
-            ClickInPanel(demo, "Check for launcher updates");
-            ClickInPanel(demo, "The launcher is up to date");   // a second click checks again
-            ClickInPanel(demo, "The launcher is up to date");
+            // A second click on the answer checks again.
+            UsePanel(demo, window, "Check for launcher updates", "The launcher is up to date", "The launcher is up to date");
         });
         UseDemo("--newer", (demo, window) => {
             Click(window, "Later");
-            OpenPanel(window);
-            ClickInPanel(demo, "Update to version 99.0");
+            UsePanel(demo, window, "Update to version 99.0");
             True(demo.WaitForExit(20000), "the old launcher closes");
         });
         CloseNewLauncher();
