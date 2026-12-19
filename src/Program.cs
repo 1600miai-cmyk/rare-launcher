@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
 using System.Windows.Markup;
+using System.Windows.Threading;
 
 static class Program {
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
@@ -45,6 +46,8 @@ static class Program {
             e.Handled = true;
             MessageBox.Show(e.Exception.Message, "Rare Launcher", MessageBoxButton.OK, MessageBoxImage.Error);
         };
+        // The window is built before Run: without this, what it awaits would come back on another thread.
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(application.Dispatcher));
         application.Run(open());
     }
 

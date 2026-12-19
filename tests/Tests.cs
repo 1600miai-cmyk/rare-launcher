@@ -63,6 +63,7 @@ static class Tests {
         Check("an app that cannot be removed does not keep the launcher", UninstallBrokenApp);
         Check("an app too recent for this Windows says so", OldWindows);
         Check("the Update button finds a new app and says when all is up to date", UpdateButton);
+        Check("an app added after this launcher shows its icon", DownloadedIcon);
         Check("a newer launcher is offered at opening, later or now", NewLauncher);
         Check("the panel about the launcher checks and updates the launcher", LauncherPanel);
         Check("springs start at 0, end at 1 and only bounce when asked", Springs);
@@ -120,7 +121,7 @@ static class Tests {
         File.WriteAllText(Catalog.CacheFile, "not json");
         True(Catalog.Local().Count > 0, "a usable list");
         string bundled = Assets.Text("catalog.json");
-        string older = bundled.Replace("\"revision\": 2,", "").Replace("Rare Cutter", "Old name");
+        string older = System.Text.RegularExpressions.Regex.Replace(bundled, "\"revision\": [0-9]+,", "").Replace("Rare Cutter", "Old name");
         True(Catalog.IsOutdated(older) && !Catalog.IsOutdated(bundled), "an older list is recognised");
         File.WriteAllText(Catalog.CacheFile, older);
         True(Catalog.Local().All(a => a.name != "Old name"), "an older saved list is ignored");
@@ -484,6 +485,12 @@ static class Tests {
         });
     }
 
+    static void DownloadedIcon() {
+        var picture = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Image);
+        UseDemo("", (demo, window) => WaitFor(() => window.FindAll(TreeScope.Descendants, picture).Cast<AutomationElement>()
+            .FirstOrDefault(image => image.Current.BoundingRectangle.Width > 0), "the downloaded icon is on screen"));
+    }
+
     // The panel is a window of its own for Windows.
     static void ClickInPanel(Process demo, string name) {
         var mine = new PropertyCondition(AutomationElement.ProcessIdProperty, demo.Id);
@@ -666,7 +673,10 @@ static class Tests {
             string second = entry.Replace("Rare Test", "Rare Second").Replace("\"id\":\"rare-test\"", "\"id\":\"rare-second\"").Replace("\"uninstallKey\":\"RareTest\"", "\"uninstallKey\":\"RareSecond\"");
             return "{\"revision\":1000,\"apps\":[" + entry + (++lists > 1 ? "," + second : "") + "]}";
         }
-        public override byte[] Icon(AppEntry app) { throw new WebException("No icon in the tests."); }
+        public override byte[] Icon(AppEntry app) {
+            using (var icon = Assets.Open("icons/rare-sniffer.png"))
+            using (var copy = new MemoryStream()) { icon.CopyTo(copy); return copy.ToArray(); }
+        }
         public override Release Latest(string repo, string installer) {
             if (repo == LauncherRepo) {
                 if (!Newer) return null;
