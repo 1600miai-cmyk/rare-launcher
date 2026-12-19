@@ -1,0 +1,93 @@
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
+
+/// <summary>One app offered by the launcher, as written in catalog.json.</summary>
+sealed class AppEntry {
+    public string id { get; set; }
+    public string name { get; set; }
+    public string tagline { get; set; }
+    public string repo { get; set; }
+    public string installer { get; set; }
+    public string type { get; set; }
+    public string uninstallKey { get; set; }
+    public string exe { get; set; }
+}
+
+/// <summary>
+/// The list of apps. GitHub has the current one, so a new app appears without a new launcher.
+/// Offline, the last list received is used, then the one built into the launcher.
+/// </summary>
+static class Catalog {
+    sealed class Document {
+        public List<AppEntry> apps { get; set; }
+    }
+
+    internal static string CacheFile = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RareLauncher", "catalog.json");
+
+    public static List<AppEntry> Parse(string json) {
+        var document = new JavaScriptSerializer().Deserialize<Document>(json);
+        if (document == null || document.apps == null || document.apps.Count == 0)
+            throw new InvalidDataException("The app list is empty.");
+        foreach (var app in document.apps) Validate(app);
+        if (document.apps.Select(a => a.id).Distinct(StringComparer.OrdinalIgnoreCase).Count() != document.apps.Count)
+            throw new InvalidDataException("Two apps share the same id.");
+        return document.apps;
+    }
+
+    // These values end up in URLs, file paths and registry paths: only plain names get through.
+    static void Validate(AppEntry app) {
+        if (app == null) throw new InvalidDataException("Empty app entry.");
+        Require(app.id, @"\A[a-z0-9][a-z0-9-]{0,63}\z", "id");
+        Require(app.name, @"\A[^\x00-\x1f]{1,60}\z", "name");
+        Require(app.tagline, @"\A[^\x00-\x1f]{1,120}\z", "tagline");
+        Require(app.repo, @"\A[A-Za-z0-9][A-Za-z0-9._-]{0,99}\z", "repo");
+        Require(app.installer, @"\A[A-Za-z0-9][A-Za-z0-9._-]*(\{version\})?[A-Za-z0-9._-]*\.exe\z", "installer");
+        Require(app.type, @"\A(nsis|inno)\z", "type");
+        Require(app.uninstallKey, @"\A[A-Za-z0-9{][A-Za-z0-9 ._{}-]{0,127}\z", "uninstallKey");
+        Require(app.exe, @"\A[A-Za-z0-9][A-Za-z0-9 ._-]*\.exe\z", "exe");
+    }
+
+    static void Require(string value, string pattern, string field) {
+        if (value == null || !Regex.IsMatch(value, pattern))
+            throw new InvalidDataException("Invalid \"" + field + "\" in the app list.");
+    }
+
+    public static List<AppEntry> Local() {
+        try {
+            if (File.Exists(CacheFile)) return Parse(File.ReadAllText(CacheFile));
+        } catch (Exception e) {
+            if (!IsDataError(e)) throw;
+            // An unreadable copy is replaced at the next successful check.
+        }
+        return Parse(Assets.Text("catalog.json"));
+    }
+
+    public static void Save(string json) {
+        try {
+            Directory.CreateDirectory(Path.GetDirectoryName(CacheFile));
+            File.WriteAllText(CacheFile, json);
+        } catch (Exception e) {
+            if (!IsDataError(e)) throw;
+            // The copy only helps offline: the list in use is already up to date.
+        }
+    }
+
+    static bool IsDataError(Exception e) {
+        return e is IOException || e is UnauthorizedAccessException || e is InvalidDataException ||
+            e is ArgumentException || e is InvalidOperationException;
+    }
+}
+
+static class Assets {
+    public static Stream Open(string name) {
+        return typeof(Assets).Assembly.GetManifestResourceStream(name);
+    }
+    public static string Text(string name) {
+        using (var reader = new StreamReader(Open(name))) return reader.ReadToEnd();
+    }
+}

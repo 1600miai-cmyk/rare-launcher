@@ -1,0 +1,32 @@
+{
+  "rare-launcher": {
+    "title": "Rare Launcher",
+    "repo": "rare-launcher",
+    "versionFile": "src/AssemblyInfo.cs",
+    "versionPattern": "AssemblyVersion\\(\"(\\d+\\.\\d+\\.\\d+)\\.0\"\\)",
+    "build": ["./build.ps1 -Test"],
+    "output": "bin",
+    "installer": "RareLauncher-Setup.exe",
+    "extras": []
+  },
+  "rare-sniffer": {
+    "title": "Rare Sniffer",
+    "repo": "rare-sniffer",
+    "versionFile": "package.json",
+    "versionPattern": "\"version\":\\s*\"(\\d+\\.\\d+\\.\\d+)\"",
+    "build": ["node --test test/scanner.test.js test/cleaner.test.js", "node tools/build-installer.mjs"],
+    "output": "dist",
+    "installer": "RareSniffer-Setup-{version}.exe",
+    "extras": []
+  },
+  "rare-cutter": {
+    "title": "Rare Cutter",
+    "repo": "rare-cutter",
+    "versionFile": "src/RareCut.cs",
+    "versionPattern": "AssemblyVersion\\(\"(\\d+\\.\\d+)\\.0\\.0\"\\)",
+    "build": ["./build.ps1", "& $env:ISCC RareCut.iss"],
+    "output": "bin",
+    "installer": "RareCut-Setup-v{version}.exe",
+    "extras": ["dependencies/engine.zip", "dependencies/CutterMenu.msix"]
+  }
+}

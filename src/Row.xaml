@@ -1,0 +1,22 @@
+<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Background="#0D0D0D" BorderBrush="#222222" BorderThickness="1" CornerRadius="16" Padding="18,16" Margin="0,0,0,8">
+  <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <Image x:Name="Icon" Width="56" Height="56" Margin="0,0,16,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+      <TextBlock x:Name="AppName" FontSize="17" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+      <TextBlock x:Name="Tagline" FontSize="13" Margin="0,3,0,0" Foreground="#9A9A9A" TextTrimming="CharacterEllipsis"/>
+      <TextBlock x:Name="Status" FontSize="13" Margin="0,5,0,0" Foreground="#9A9A9A" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+      <Border x:Name="Track" Height="4" CornerRadius="2" Margin="0,9,12,1" Background="#2E2E2E" Visibility="Collapsed">
+        <Border x:Name="Fill" CornerRadius="2" Background="White" HorizontalAlignment="Left" Width="0"/>
+      </Border>
+    </StackPanel>
+    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+      <Button x:Name="Cancel" Style="{StaticResource Pill}" Content="Cancel"/>
+      <Button x:Name="Uninstall" Style="{StaticResource Pill}" Content="Uninstall"/>
+      <Button x:Name="Open" Style="{StaticResource Pill}" Content="Open"/>
+      <Button x:Name="Update" Style="{StaticResource PrimaryPill}" Content="Update"/>
+      <Button x:Name="Install" Style="{StaticResource PrimaryPill}" Content="Install"/>
+    </StackPanel>
+  </Grid>
+</Border>

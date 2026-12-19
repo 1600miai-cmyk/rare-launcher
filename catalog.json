@@ -1,0 +1,24 @@
+{
+  "apps": [
+    {
+      "id": "rare-sniffer",
+      "name": "Rare Sniffer",
+      "tagline": "See what fills your disk.",
+      "repo": "rare-sniffer",
+      "installer": "RareSniffer-Setup-{version}.exe",
+      "type": "nsis",
+      "uninstallKey": "RareSniffer",
+      "exe": "Rare Sniffer.exe"
+    },
+    {
+      "id": "rare-cutter",
+      "name": "Rare Cutter",
+      "tagline": "Trim a clip and export it.",
+      "repo": "rare-cutter",
+      "installer": "RareCut-Setup-v{version}.exe",
+      "type": "inno",
+      "uninstallKey": "RareCut.Desktop_is1",
+      "exe": "RareCut.exe"
+    }
+  ]
+}
