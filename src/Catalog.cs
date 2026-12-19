@@ -18,6 +18,8 @@ sealed class AppEntry {
     public string exe { get; set; }
     /// <summary>Optional: the oldest Windows build the app works on, for example 17763. Zero means any.</summary>
     public int windows { get; set; }
+    /// <summary>Optional: for an app that keeps working near the clock without a window, the option that starts it that way.</summary>
+    public string background { get; set; }
 
     const int Windows11 = 22000;
 
@@ -70,6 +72,7 @@ static class Catalog {
         Require(app.installer, @"\A[A-Za-z0-9][A-Za-z0-9._-]*(\{version\})?[A-Za-z0-9._-]*\.exe\z", "installer");
         Require(app.type, @"\A(nsis|inno)\z", "type");
         Require(app.uninstallKey, @"\A[A-Za-z0-9{][A-Za-z0-9 ._{}-]{0,127}\z", "uninstallKey");
+        if (app.background != null) Require(app.background, @"\A--[a-z][a-z-]{0,39}\z", "background");
         Require(app.exe, @"\A[A-Za-z0-9][A-Za-z0-9 ._-]*\.exe\z", "exe");
     }
 

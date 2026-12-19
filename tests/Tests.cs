@@ -21,12 +21,14 @@ static class Tests {
         id = "rare-test", name = "Rare Test", repo = "rare-test",
         installer = "RareTest-Setup-{version}.exe", type = "nsis", uninstallKey = "RareTest", exe = "RareTest.exe"
     };
+    const string BackgroundVariable = "RARE_TEST_BACKGROUND";
     static readonly string Goodbye = Path.Combine(Work, "launcher-removed.txt");
     static int failures;
 
     [STAThread]
     static int Main(string[] args) {
         Catalog.CacheFile = Path.Combine(Work, "test-catalog.json");
+        Demo.background = Environment.GetEnvironmentVariable(BackgroundVariable);   // for the windows this program opens itself
         if (args.Contains("--demo")) {
             Program.Run(new FakeGitHub { News = args.Contains("--news"), Newer = args.Contains("--newer") }, new List<AppEntry> { Demo });
             return 0;
@@ -51,6 +53,7 @@ static class Tests {
         Check("altered, short, long and cancelled downloads are refused", Downloads);
         Check("uninstall commands are read with and without quotes", Commands);
         Check("install, update and uninstall for real", InstallCycle);
+        Check("an app near the clock is closed, updated and started again", BackgroundApp);
         Check("a self-update waits for the app to close, then reopens it", SelfUpdate);
         Check("a failed self-update restores and reopens the old version", FailedUpdate);
         Check("the installer window installs, waits for the app to close and updates", SetupCycle);
@@ -104,6 +107,7 @@ static class Tests {
             new[] { "RareCut-Setup-v{version}.exe", "x/../y.exe" },
             new[] { "\"RareCut.Desktop_is1\"", "\"..\\\\Run\"" },
             new[] { "\"inno\"", "\"msi\"" },
+            new[] { "\"--background\"", "\"--background & other.exe\"" },
             new[] { "\"id\": \"rare-cutter\"", "\"id\": \"rare-sniffer\"" } }) {
             True(good.Contains(change[0]), "test data matches the catalog");
             Throws<InvalidDataException>(() => Catalog.Parse(good.Replace(change[0], change[1])), change[1]);
@@ -217,6 +221,39 @@ static class Tests {
         LocalApps.Uninstall(Demo);
         True(LocalApps.Find(Demo) == null, "removed");
         WaitFor(() => Directory.Exists(first.Folder) ? null : "gone", "its folder is removed");
+    }
+
+    static void StartHidden() {
+        using (Process.Start(new ProcessStartInfo(LocalApps.Find(Demo).Executable, "--background") { UseShellExecute = false })) { }
+        WaitFor(() => LocalApps.IsOpen(Demo) ? "open" : null, "the app works near the clock");
+        Thread.Sleep(500);   // its hidden window comes just after
+    }
+
+    static void BackgroundApp() {
+        InstallDemo();
+        StartHidden();
+        Throws<InvalidOperationException>(() => LocalApps.Uninstall(Demo), "an app that did not say it has no window");
+        Demo.background = "--background";
+        Environment.SetEnvironmentVariable(BackgroundVariable, Demo.background);
+        try {
+            InstallDemo();
+            True(LocalApps.Find(Demo).Version == V("1.1.0"), "updated without asking anything");
+            var again = WaitFor(() => Process.GetProcessesByName("RareTest").FirstOrDefault(), "it works again after the update");
+            Thread.Sleep(500);
+            again.Refresh();
+            True(again.MainWindowHandle == IntPtr.Zero, "still without a window");
+            UseUninstaller(RemoveEverything);
+            True(LocalApps.Find(Demo) == null, "closed and removed with everything");
+            InstallDemo();
+            LocalApps.Open(LocalApps.Find(Demo));
+            WaitFor(() => Process.GetProcessesByName("RareTest").FirstOrDefault(p => p.MainWindowHandle != IntPtr.Zero), "the app opens");
+            Throws<InvalidOperationException>(() => LocalApps.Uninstall(Demo), "with a window open, the person closes it");
+            LocalApps.AskToClose(Demo);
+            LocalApps.Uninstall(Demo);
+        } finally {
+            Demo.background = null;
+            Environment.SetEnvironmentVariable(BackgroundVariable, null);
+        }
     }
 
     // The launcher updates itself this way: its installer waits for it to close, then opens the new version.

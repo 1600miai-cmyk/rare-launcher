@@ -75,7 +75,7 @@ abstract class PanelWindow {
 
     /// <summary>False when the person closed this window instead of the app.</summary>
     protected async Task<bool> WaitUntilClosed(string name, Func<bool> isOpen) {
-        while (!Closed && isOpen()) {
+        while (!Closed && await Task.Run(isOpen)) {
             Motion.Say(Hint, name + " is open. Close it to continue.");
             await Task.Delay(Glance);
         }

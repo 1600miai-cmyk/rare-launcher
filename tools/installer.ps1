@@ -17,6 +17,7 @@ function New-StyledInstaller($App, [string]$Version, [string]$Engine, [string]$I
     $work = "$launcher\work\$($App.id)-styled"
     New-Item -ItemType Directory -Force $work | Out-Null
     $entry = @{ id = $App.id; name = $App.name; type = $App.type; uninstallKey = $App.uninstallKey; exe = $App.exe; windows = [int]$App.windows }
+    if ($App.background) { $entry.background = $App.background }
     [IO.File]::WriteAllText("$work\setup.json", (@{ version = $Version; app = $entry } | ConvertTo-Json))
     $full = (@($Version.Split('.')) + '0', '0' | Select-Object -First 4) -join '.'
     $shared = 'Catalog', 'Chrome', 'GitHub', 'LocalApps', 'Motion', 'PanelWindow', 'Scramble', 'Shared', 'Spring' | ForEach-Object { "$launcher\src\$_.cs" }

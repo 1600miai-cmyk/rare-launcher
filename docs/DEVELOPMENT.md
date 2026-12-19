@@ -35,6 +35,7 @@ Quand une nouvelle version du launcher est livrée avec une liste modifiée, aug
 | `installer` | Nom du fichier dans la release. `{version}` remplace le numéro |
 | `type` | `nsis` ou `inno`, selon l'outil qui a créé l'installeur |
 | `uninstallKey` | Clé sous `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall`. Inno ajoute `_is1` à son `AppId` |
+| `background` | Facultatif. Pour une app qui reste près de l'horloge sans fenêtre : l'option qui la démarre ainsi, par exemple `--background`. Le launcher la ferme alors lui-même (message `WM_CLOSE`) avant une mise à jour ou une désinstallation, puis la relance après la mise à jour |
 | `exe` | Programme à ouvrir, à la racine du dossier d'installation |
 
 ## Les règles communes à toutes les apps

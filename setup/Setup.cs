@@ -61,9 +61,10 @@ sealed class Product {
         return installed == null ? null : installed.Version;
     }
 
+    /// <summary>Open for the person: an app left near the clock is closed on the way.</summary>
     public bool IsOpen() {
-        var installed = LocalApps.Find(app);
-        return installed != null && LocalApps.IsRunning(installed);
+        LocalApps.StopBackground(app);
+        return LocalApps.IsOpen(app);
     }
 
     public void Start() { LocalApps.Open(LocalApps.Find(app)); }
