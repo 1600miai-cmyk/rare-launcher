@@ -28,7 +28,9 @@ if (!$project) { throw "Unknown app: $App. Add it to tools\projects.json." }
 $git = Find-Tool 'git.exe' "$env:ProgramFiles\Git\cmd\git.exe"
 $gh = Find-Tool 'gh.exe' "$env:USERPROFILE\RareSniffer-Tools\gh\bin\gh.exe", "$env:ProgramFiles\GitHub CLI\gh.exe"
 if (!$env:ISCC) { $env:ISCC = Find-Tool 'ISCC.exe' "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" }
+if (!$env:NSIS) { $env:NSIS = Find-Tool 'makensis.exe' "$env:USERPROFILE\RareSniffer-Tools\nsis\Bin\makensis.exe", "${env:ProgramFiles(x86)}\NSIS\makensis.exe" }
 if (!$git) { throw 'Git is missing.' }
+if (($project.build -match 'NSIS') -and !$env:NSIS) { throw 'NSIS is missing.' }
 if ($Publish -and !$gh) { throw 'GitHub CLI is missing.' }
 if (($project.build -match 'ISCC') -and !$env:ISCC) { throw 'Inno Setup 6 is missing. Install it from https://jrsoftware.org/isdl.php' }
 
