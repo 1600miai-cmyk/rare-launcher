@@ -11,8 +11,9 @@ Une petite application Windows pour installer, mettre à jour, ouvrir et désins
 - Le launcher lit `catalog.json` dans ce dépôt, puis la dernière release GitHub de chaque app. Il n'y a pas de serveur.
 - **Install** et **Update** téléchargent l'installeur de la release, vérifient sa taille et son SHA-256, puis le lancent en silence.
 - **Uninstall** demande une confirmation, puis lance le désinstalleur de l'app.
-- Si une app est ouverte, le launcher demande de la fermer. Il ne la ferme jamais de force.
-- Quand une nouvelle version du launcher existe, **Update launcher** apparaît en haut. Il se remplace et se rouvre seul.
+- Si une app est ouverte, le launcher demande de la fermer. Il ne la ferme de force que si la personne clique sur **Close it now**, pendant la désinstallation complète.
+- Le bouton **Update**, en haut, cherche les nouvelles apps et les mises à jour. Si une nouvelle version du launcher existe, il se remplace et se rouvre seul. Une fenêtre le propose aussi à l'ouverture (**Update** ou **Later**).
+- Chaque app garde son propre bouton **Update**.
 
 ## Ajouter une app
 
@@ -26,7 +27,9 @@ Quand une nouvelle version du launcher est livrée avec une liste modifiée, aug
 | Champ de `catalog.json` | Contenu |
 | --- | --- |
 | `id` | Nom court en minuscules, par exemple `rare-sniffer` |
-| `name`, `tagline` | Nom et phrase affichés |
+| `name` | Nom affiché |
+| `tagline` | N'est plus affiché, mais reste obligatoire : les launchers 1.1 et plus anciens refusent une liste sans lui |
+| `windows` | Facultatif. Numéro de build du plus ancien Windows accepté, par exemple `17763` (Windows 10, version 1809). Sur un Windows plus ancien, le launcher l'explique au lieu de lancer l'installeur |
 | `section` | Facultatif. Range l'app sous une barre repliée portant ce nom, par exemple `Miscellaneous` |
 | `repo` | Dépôt sur le compte `1600miai-cmyk`. Aucun autre compte n'est accepté |
 | `installer` | Nom du fichier dans la release. `{version}` remplace le numéro |

@@ -5,7 +5,6 @@
     <Image x:Name="Icon" Width="56" Height="56" Margin="0,0,16,0" RenderOptions.BitmapScalingMode="HighQuality"/>
     <StackPanel Grid.Column="1" VerticalAlignment="Center">
       <TextBlock x:Name="AppName" FontSize="17" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
-      <TextBlock x:Name="Tagline" FontSize="13" Margin="0,3,0,0" Foreground="#9A9A9A" TextTrimming="CharacterEllipsis"/>
       <TextBlock x:Name="Status" FontSize="13" Margin="0,5,0,0" Foreground="#9A9A9A" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
       <Border x:Name="TrackSpace" ClipToBounds="True" Visibility="Collapsed">
       <Border x:Name="Track" ClipToBounds="True" Height="4" CornerRadius="2" Margin="0,9,12,1" Background="#2E2E2E">

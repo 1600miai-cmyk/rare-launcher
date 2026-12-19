@@ -19,7 +19,8 @@ sealed class MainWindow {
 
     public readonly Window View;
     readonly GitHub github;
-    readonly Button check, updateLauncher;
+    readonly Button update;
+    readonly Border newVersion;
     readonly TextBlock hint;
     readonly StackPanel list;
     List<AppRow> rows = new List<AppRow>();
@@ -27,22 +28,22 @@ sealed class MainWindow {
     Release launcherRelease;
     CancellationTokenSource launcherDownload;
     bool checking, offline;
+    string news;   // what the last check found, until the next one
 
     public MainWindow(GitHub github, List<AppEntry> apps) {
         this.github = github;
         using (var layout = Assets.Open("Window.xaml")) View = (Window)XamlReader.Load(layout);
-        check = Find<Button>("Check");
-        updateLauncher = Find<Button>("UpdateLauncher");
+        update = Find<Button>("Update");
+        newVersion = Find<Border>("NewVersion");
         hint = Find<TextBlock>("HeroHint");
         list = Find<StackPanel>("Apps");
         SetupTitleBar();
         SetupInfo();
-        Motion.Attach(check);
-        Motion.Attach(updateLauncher);
-        check.Click += delegate { CheckAll(); };
-        updateLauncher.Click += delegate { UpdateLauncher(); };
+        SetupNewVersion();
+        Motion.Attach(update);
+        update.Click += delegate { UpdateAll(); };
         ShowApps(apps);
-        View.Loaded += delegate { CheckAll(); Enter(); };
+        View.Loaded += delegate { Start(); Enter(); };
         View.Activated += delegate { foreach (var row in rows) row.Refresh(); };
         View.Closed += delegate {
             if (launcherDownload != null) launcherDownload.Cancel();
@@ -81,20 +82,58 @@ sealed class MainWindow {
     }
 
     void Summarize() {
-        updateLauncher.IsEnabled = launcherDownload == null && !rows.Any(r => r.Busy);
+        update.IsEnabled = !checking && launcherDownload == null && !rows.Any(r => r.Busy);
         if (launcherDownload != null) return;   // the launcher's own progress is on screen
         int updates = rows.Count(r => r.HasUpdate);
         Motion.Say(hint, checking ? "Checking for updates…" :
             offline ? "GitHub cannot be reached. Installed apps still work." :
-            updates > 0 ? updates + (updates == 1 ? " update available." : " updates available.") :
-            "Pick an app. It installs in one click.");
+            launcherRelease != null ? "Rare Launcher " + Versions.Show(launcherRelease.Version) + " is ready. Click Update." :
+            updates > 0 ? (news ?? "") + updates + (updates == 1 ? " update available." : " updates available.") :
+            news ?? "Pick an app. It installs in one click.");
     }
 
-    async void CheckAll() {
+    async void Start() {
+        await CheckAll();
+        if (launcherRelease != null && !rows.Any(r => r.Busy) && launcherDownload == null) ShowNewVersion();
+    }
+
+    /// <summary>The Update button: looks for new apps, then replaces the launcher when a newer one exists.</summary>
+    async void UpdateAll() {
+        newVersion.Visibility = Visibility.Collapsed;
+        await CheckAll();
+        if (launcherRelease != null) { UpdateLauncher(); return; }
+        if (news == null && !rows.Any(r => r.HasUpdate)) news = "Everything is up to date.";
+        Summarize();
+    }
+
+    // ---- The window inside the window, only when the launcher opens
+
+    void SetupNewVersion() {
+        var now = Find<Button>("UpdateNow");
+        var later = Find<Button>("Later");
+        Motion.Attach(now);
+        Motion.Attach(later);
+        now.Click += delegate { newVersion.Visibility = Visibility.Collapsed; UpdateLauncher(); };
+        later.Click += delegate { newVersion.Visibility = Visibility.Collapsed; };
+        newVersion.PreviewKeyDown += (sender, e) => {
+            if (e.Key != Key.Escape) return;
+            newVersion.Visibility = Visibility.Collapsed;
+            e.Handled = true;
+        };
+    }
+
+    void ShowNewVersion() {
+        Find<TextBlock>("NewVersionText").Text = "Rare Launcher " + Versions.Show(launcherRelease.Version) + " is ready.";
+        newVersion.Visibility = Visibility.Visible;
+        Motion.Reveal(Find<Border>("NewVersionCard"));
+        Find<Button>("UpdateNow").Focus();
+    }
+
+    async Task CheckAll() {
         if (checking || launcherDownload != null) return;
         checking = true;
+        news = null;
         Motion.Pulse(Find<FrameworkElement>("Dot"), true);
-        check.IsEnabled = false;
         Summarize();
         try {
             await RefreshCatalog();
@@ -105,7 +144,6 @@ sealed class MainWindow {
         } finally {
             checking = false;
             Motion.Pulse(Find<FrameworkElement>("Dot"), false);
-            check.IsEnabled = true;
             Summarize();
         }
     }
@@ -117,7 +155,9 @@ sealed class MainWindow {
             if (Catalog.IsOutdated(json)) return;
             if (rows.Any(r => r.Busy)) return;   // never replace a row in the middle of its work
             Catalog.Save(json);
+            var added = apps.Where(app => rows.All(r => r.Id != app.id)).Select(app => app.name).ToList();
             ShowApps(apps);
+            if (added.Count > 0) news = (added.Count == 1 ? "New app: " : "New apps: ") + String.Join(", ", added) + ". ";
         } catch (Exception) {
             // The list already on screen stays, and each app reports its own connection problem.
         }
@@ -134,10 +174,9 @@ sealed class MainWindow {
     }
 
     void ResetLauncherButton() {
-        updateLauncher.Content = "Update launcher";
-        updateLauncher.ToolTip = launcherRelease == null ? null :
+        update.Content = "Update";
+        update.ToolTip = launcherRelease == null ? "Look for new apps and updates" :
             "Version " + Versions.Show(launcherRelease.Version) + ". The launcher restarts by itself.";
-        Motion.Show(updateLauncher, launcherRelease != null);
     }
 
     async void UpdateLauncher() {
@@ -145,11 +184,11 @@ sealed class MainWindow {
         if (wanted == null || checking || launcherDownload != null || rows.Any(r => r.Busy)) return;
         launcherDownload = new CancellationTokenSource();
         var token = launcherDownload.Token;
-        list.IsEnabled = check.IsEnabled = updateLauncher.IsEnabled = false;
+        list.IsEnabled = update.IsEnabled = false;
         Motion.Say(hint, "Updating the launcher. It restarts by itself.");
         string problem;
         try {
-            var progress = new Progress<int>(percent => { if (launcherDownload != null) updateLauncher.Content = "Downloading " + percent + " %"; });
+            var progress = new Progress<int>(percent => { if (launcherDownload != null) update.Content = "Downloading " + percent + " %"; });
             using (var setup = await Task.Run(() => github.Download(wanted, progress, token))) {
                 token.ThrowIfCancellationRequested();
                 LocalApps.UpdateLauncher(setup);
@@ -161,7 +200,7 @@ sealed class MainWindow {
         }
         launcherDownload.Dispose();
         launcherDownload = null;
-        list.IsEnabled = check.IsEnabled = true;
+        list.IsEnabled = true;
         ResetLauncherButton();
         Summarize();
         Motion.Say(hint, "The launcher was not updated. " + problem);
