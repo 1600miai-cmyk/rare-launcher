@@ -1,4 +1,5 @@
 {
+  "revision": 1,
   "apps": [
     {
       "id": "rare-sniffer",
@@ -19,6 +20,17 @@
       "type": "inno",
       "uninstallKey": "RareCut.Desktop_is1",
       "exe": "RareCut.exe"
+    },
+    {
+      "id": "very-rare-grabber",
+      "name": "Very Rare Grabber",
+      "tagline": "Save videos and music from a link.",
+      "section": "Miscellaneous",
+      "repo": "very-rare-grabber",
+      "installer": "VeryRareGrabber-Setup.exe",
+      "type": "inno",
+      "uninstallKey": "{6E0B7C1A-3F5D-4B8E-9C2A-7D1F0E4A5B66}_is1",
+      "exe": "VeryRareGrabber.exe"
     }
   ]
 }

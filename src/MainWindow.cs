@@ -42,7 +42,7 @@ sealed class MainWindow {
         check.Click += delegate { CheckAll(); };
         updateLauncher.Click += delegate { UpdateLauncher(); };
         ShowApps(apps);
-        View.Loaded += delegate { Enter(); CheckAll(); };
+        View.Loaded += delegate { CheckAll(); Enter(); };
         View.Activated += delegate { foreach (var row in rows) row.Refresh(); };
         View.Closed += delegate {
             if (launcherDownload != null) launcherDownload.Cancel();
@@ -53,15 +53,15 @@ sealed class MainWindow {
     T Find<T>(string name) where T : class { return (T)View.FindName(name); }
 
     void Enter() {
-        Motion.Rise(Find<StackPanel>("Brand"), 0, false);
-        Motion.Rise(Find<StackPanel>("Actions"), 80, false);
-        Motion.Rise(Find<TextBlock>("HeroTitle"), 0, true);
-        Motion.Rise(hint, 160, true);
+        Motion.Rise(Find<StackPanel>("Brand"), 0, 6);
+        Motion.Rise(Find<StackPanel>("Actions"), 80, 6);
+        Motion.Decode(Find<TextBlock>("HeroTitle"), Find<Canvas>("HeroLayer"));
+        Motion.Rise(hint, 300, 10);
         RiseRows();
     }
 
     void RiseRows() {
-        for (int i = 0; i < rows.Count; i++) Motion.Rise(rows[i].View, 240 + 80 * i, false);
+        for (int i = 0; i < list.Children.Count; i++) Motion.Rise((FrameworkElement)list.Children[i], 280 + 90 * i, 22);
     }
 
     void ShowApps(List<AppEntry> apps) {
@@ -72,8 +72,10 @@ sealed class MainWindow {
         list.Children.Clear();
         foreach (var row in rows) {
             row.Changed += Summarize;
-            list.Children.Add(row.View);
+            if (row.Section == null) list.Children.Add(row.View);
         }
+        foreach (var group in rows.Where(r => r.Section != null).GroupBy(r => r.Section))
+            list.Children.Add(new Section(group.Key, group.ToList()).View);
         Summarize();
         if (View.IsLoaded) RiseRows();
     }
@@ -82,15 +84,16 @@ sealed class MainWindow {
         updateLauncher.IsEnabled = launcherDownload == null && !rows.Any(r => r.Busy);
         if (launcherDownload != null) return;   // the launcher's own progress is on screen
         int updates = rows.Count(r => r.HasUpdate);
-        hint.Text = checking ? "Checking for updates…" :
+        Motion.Say(hint, checking ? "Checking for updates…" :
             offline ? "GitHub cannot be reached. Installed apps still work." :
             updates > 0 ? updates + (updates == 1 ? " update available." : " updates available.") :
-            "Pick an app. It installs in one click.";
+            "Pick an app. It installs in one click.");
     }
 
     async void CheckAll() {
         if (checking || launcherDownload != null) return;
         checking = true;
+        Motion.Pulse(Find<FrameworkElement>("Dot"), true);
         check.IsEnabled = false;
         Summarize();
         try {
@@ -101,6 +104,7 @@ sealed class MainWindow {
             offline = answers.All(reached => !reached);
         } finally {
             checking = false;
+            Motion.Pulse(Find<FrameworkElement>("Dot"), false);
             check.IsEnabled = true;
             Summarize();
         }
@@ -110,6 +114,7 @@ sealed class MainWindow {
         try {
             string json = await Task.Run(() => github.CatalogText());
             var apps = Catalog.Parse(json);
+            if (Catalog.IsOutdated(json)) return;
             if (rows.Any(r => r.Busy)) return;   // never replace a row in the middle of its work
             Catalog.Save(json);
             ShowApps(apps);
@@ -132,7 +137,7 @@ sealed class MainWindow {
         updateLauncher.Content = "Update launcher";
         updateLauncher.ToolTip = launcherRelease == null ? null :
             "Version " + Versions.Show(launcherRelease.Version) + ". The launcher restarts by itself.";
-        updateLauncher.Visibility = launcherRelease == null ? Visibility.Collapsed : Visibility.Visible;
+        Motion.Show(updateLauncher, launcherRelease != null);
     }
 
     async void UpdateLauncher() {
@@ -141,7 +146,7 @@ sealed class MainWindow {
         launcherDownload = new CancellationTokenSource();
         var token = launcherDownload.Token;
         list.IsEnabled = check.IsEnabled = updateLauncher.IsEnabled = false;
-        hint.Text = "Updating the launcher. It restarts by itself.";
+        Motion.Say(hint, "Updating the launcher. It restarts by itself.");
         string problem;
         try {
             var progress = new Progress<int>(percent => { if (launcherDownload != null) updateLauncher.Content = "Downloading " + percent + " %"; });
@@ -159,7 +164,7 @@ sealed class MainWindow {
         list.IsEnabled = check.IsEnabled = true;
         ResetLauncherButton();
         Summarize();
-        hint.Text = "The launcher was not updated. " + problem;
+        Motion.Say(hint, "The launcher was not updated. " + problem);
     }
 
     void SetupInfo() {
@@ -180,24 +185,8 @@ sealed class MainWindow {
         };
     }
 
-    [DllImport("dwmapi.dll")]
-    static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
-
     void SetupTitleBar() {
-        var chrome = new WindowChrome {
-            CaptionHeight = 72, ResizeBorderThickness = new Thickness(6), GlassFrameThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(8), UseAeroCaptionButtons = false
-        };
-        WindowChrome.SetWindowChrome(View, chrome);
-        WindowChrome.SetIsHitTestVisibleInChrome(Find<StackPanel>("WindowTools"), true);
-        View.SourceInitialized += delegate {
-            const int cornerPreference = 33, borderColor = 34;
-            int round = 2, edge = 0x00292929;
-            var handle = new WindowInteropHelper(View).Handle;
-            if (DwmSetWindowAttribute(handle, cornerPreference, ref round, sizeof(int)) < 0) return;
-            chrome.GlassFrameThickness = new Thickness(1);   // lets Windows 11 round the window itself
-            DwmSetWindowAttribute(handle, borderColor, ref edge, sizeof(int));
-        };
+        Chrome.Apply(View, Find<StackPanel>("WindowTools"), 72, 6);
         Find<Button>("Minimize").Click += delegate { SystemCommands.MinimizeWindow(View); };
         Find<Button>("CloseWindow").Click += delegate { View.Close(); };
         Find<Button>("Maximize").Click += delegate {

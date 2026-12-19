@@ -68,6 +68,30 @@
       </ControlTemplate>
     </Setter.Value></Setter>
   </Style>
+  <Style x:Key="SectionBar" TargetType="ToggleButton">
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Height" Value="36"/>
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="FontWeight" Value="Bold"/>
+    <Setter Property="Foreground" Value="#9A9A9A"/>
+    <Setter Property="Template"><Setter.Value>
+      <ControlTemplate TargetType="ToggleButton">
+        <Border x:Name="Bar" Background="#0D0D0D" BorderBrush="#222222" BorderThickness="1" CornerRadius="12" Padding="18,0">
+          <DockPanel>
+            <TextBlock x:Name="Arrow" DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="10" FontWeight="Normal" VerticalAlignment="Center"/>
+            <ContentPresenter VerticalAlignment="Center"/>
+          </DockPanel>
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True">
+            <Setter TargetName="Bar" Property="Background" Value="#191919"/>
+            <Setter Property="Foreground" Value="White"/>
+          </Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bar" Property="BorderBrush" Value="#9A9A9A"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate>
+    </Setter.Value></Setter>
+  </Style>
   <Style x:Key="CardRow" TargetType="Button">
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="Height" Value="34"/>

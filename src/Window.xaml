@@ -15,7 +15,7 @@
           <Button x:Name="CloseWindow" Style="{StaticResource CaptionButton}" Content="&#xE8BB;" ToolTip="Close" AutomationProperties.Name="Close" Tag="Close"/>
         </StackPanel>
         <StackPanel x:Name="Brand" Orientation="Horizontal" VerticalAlignment="Center">
-          <Ellipse Width="9" Height="9" Fill="White" Margin="0,0,9,0" VerticalAlignment="Center">
+          <Ellipse x:Name="Dot" Width="9" Height="9" Fill="White" Margin="0,0,9,0" VerticalAlignment="Center">
             <Ellipse.Effect><DropShadowEffect Color="White" ShadowDepth="0" BlurRadius="12" Opacity=".65"/></Ellipse.Effect>
           </Ellipse>
           <TextBlock Text="Rare Launcher" VerticalAlignment="Center" FontWeight="Bold" FontSize="15"/>
@@ -40,7 +40,10 @@
         </StackPanel>
       </DockPanel>
       <StackPanel Grid.Row="1" Margin="0,22,21,34">
+        <Grid>
         <TextBlock x:Name="HeroTitle" FontSize="57" FontWeight="Bold" LineHeight="58" LineStackingStrategy="BlockLineHeight"><Run Text="Rare apps,"/><LineBreak/><Run Text="all in one place." Foreground="#6B6B6B"/></TextBlock>
+        <Canvas x:Name="HeroLayer" IsHitTestVisible="False"/>
+        </Grid>
         <TextBlock x:Name="HeroHint" FontSize="15" Margin="2,18,0,0" Foreground="#9A9A9A" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
       </StackPanel>
       <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,9,0" Padding="0,0,6,0">

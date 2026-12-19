@@ -15,20 +15,6 @@ sealed class Release {
     public long Size;
 }
 
-static class Versions {
-    /// <summary>Missing parts count as zero: "21.17" and "21.17.0.0" are the same version.</summary>
-    public static bool TryParse(string text, out Version version) {
-        version = null;
-        if (text == null || !Regex.IsMatch(text, @"\A[0-9]{1,9}(\.[0-9]{1,9}){1,3}\z")) return false;
-        var parts = text.Split('.').Select(int.Parse).Concat(new[] { 0, 0 }).Take(4).ToArray();
-        version = new Version(parts[0], parts[1], parts[2], parts.Length > 3 ? parts[3] : 0);
-        return true;
-    }
-    public static string Show(Version version) {
-        return version.Revision > 0 ? version.ToString(4) : version.Build > 0 ? version.ToString(3) : version.ToString(2);
-    }
-}
-
 /// <summary>Everything the launcher asks GitHub. Only repositories of this one account are ever contacted.</summary>
 class GitHub {
     public const string Owner = "1600miai-cmyk";
@@ -86,16 +72,69 @@ class GitHub {
         return Fetch(Raw("icons/" + app.id + ".png"), null);
     }
 
-    /// <summary>The latest release, or null when the repository has not published one.</summary>
+    /// <summary>
+    /// The latest release, or null when the repository has not published one.
+    /// GitHub's API only answers 60 times an hour, so it is asked once per new version. The rest of the time,
+    /// the public page gives the latest tag without counting, and the saved answer is used again.
+    /// </summary>
     public virtual Release Latest(string repo, string installer) {
         try {
-            var json = Fetch("https://api.github.com/repos/" + Owner + "/" + repo + "/releases/latest", "application/vnd.github+json");
-            return ParseRelease(System.Text.Encoding.UTF8.GetString(json), repo, installer);
+            string tag;
+            if (!LatestTag(repo, out tag)) return null;
+            var known = tag == null ? null : Saved(repo, installer);
+            if (known != null && known.Tag == tag) return known;
+            string json = ReleaseText(repo);
+            var release = ParseRelease(json, repo, installer);
+            Save(repo, json);
+            return release;
         } catch (WebException e) {
             var response = e.Response as HttpWebResponse;
             if (response != null && response.StatusCode == HttpStatusCode.NotFound) return null;
             throw;
         }
+    }
+
+    protected virtual string ReleaseText(string repo) {
+        return System.Text.Encoding.UTF8.GetString(
+            Fetch("https://api.github.com/repos/" + Owner + "/" + repo + "/releases/latest", "application/vnd.github+json"));
+    }
+
+    /// <summary>False when nothing is published. The tag stays null when GitHub's answer is not the usual one.</summary>
+    protected virtual bool LatestTag(string repo, out string tag) {
+        var request = Request("https://github.com/" + Owner + "/" + repo + "/releases/latest");
+        request.Method = "HEAD";
+        request.AllowAutoRedirect = false;
+        using (var response = (HttpWebResponse)request.GetResponse()) return ReadTag(response.Headers["Location"], repo, out tag);
+    }
+
+    public static bool ReadTag(string location, string repo, out string tag) {
+        string releases = "https://github.com/" + Owner + "/" + repo + "/releases";
+        var match = Regex.Match(location ?? "", "\\A" + Regex.Escape(releases) + @"/tag/(v[0-9.]+)\z");
+        tag = match.Success ? match.Groups[1].Value : null;
+        return location != releases;
+    }
+
+    static string SavedFile(string repo) {
+        return Path.Combine(Path.GetDirectoryName(Catalog.CacheFile), "release-" + repo + ".json");
+    }
+
+    static Release Saved(string repo, string installer) {
+        try { return File.Exists(SavedFile(repo)) ? ParseRelease(File.ReadAllText(SavedFile(repo)), repo, installer) : null; }
+        catch (Exception) { return null; }   // unreadable or damaged: ask GitHub again
+    }
+
+    static void Save(string repo, string json) {
+        try {
+            Directory.CreateDirectory(Path.GetDirectoryName(SavedFile(repo)));
+            File.WriteAllText(SavedFile(repo), json);
+        } catch (IOException) { }                  // only costs one more request next time
+        catch (UnauthorizedAccessException) { }
+    }
+
+    static void Forget(string repo) {
+        try { File.Delete(SavedFile(repo)); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     public static Release ParseRelease(string json, string repo, string installer) {
@@ -125,8 +164,9 @@ class GitHub {
                     using (var input = response.GetResponseStream())
                         return InstallerFile.Receive(input, release, progress, token);
                 }
-            } catch (Exception) {
+            } catch (Exception e) {
                 token.ThrowIfCancellationRequested();   // an aborted request is a cancel, not a failure
+                if (e is InvalidDataException || e is WebException) Forget(release.Repo);   // the file may have been replaced on GitHub
                 throw;
             }
         }

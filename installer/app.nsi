@@ -4,6 +4,7 @@
 ;   ID       key in Windows' list of installed apps                       "RareLauncher"
 ;   EXE      program to start                                             "RareLauncher.exe"
 ;   VERSION  X.Y.Z      SRC  folder to install      ICON  .ico file      OUTFILE  the Setup.exe to write
+;   OWNUNINSTALL  optional: the program has its own uninstall window, opened with --uninstall
 ;   DATA     optional folder in %LOCALAPPDATA% removed by the uninstaller
 ; Options:  /S installs silently.  /RELAUNCH opens the app at the end of a silent install.
 Unicode true
@@ -102,7 +103,11 @@ Section "Install"
   WriteRegStr HKCU "${UNINSTKEY}" "Publisher" "${NAME}"
   WriteRegStr HKCU "${UNINSTKEY}" "DisplayIcon" "$INSTDIR\${EXE}"
   WriteRegStr HKCU "${UNINSTKEY}" "InstallLocation" "$INSTDIR"
+!ifdef OWNUNINSTALL
+  WriteRegStr HKCU "${UNINSTKEY}" "UninstallString" '"$INSTDIR\${EXE}" --uninstall'
+!else
   WriteRegStr HKCU "${UNINSTKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+!endif
   WriteRegStr HKCU "${UNINSTKEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
   WriteRegDWORD HKCU "${UNINSTKEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTKEY}" "NoRepair" 1
@@ -115,7 +120,14 @@ Section "Uninstall"
   !insertmacro WaitUntilClosed
   Delete "$DESKTOP\${NAME}.lnk"
   Delete "$SMPROGRAMS\${NAME}.lnk"
-  RMDir /r "$INSTDIR"
+  ; An antivirus may still be reading a file: try again for a few seconds.
+  ${ForEach} $Tries 1 20 + 1
+    RMDir /r "$INSTDIR"
+    ${IfNot} ${FileExists} "$INSTDIR\*.*"
+      ${ExitFor}
+    ${EndIf}
+    Sleep 250
+  ${Next}
 !ifdef DATA
   RMDir /r "$LOCALAPPDATA\${DATA}"
 !endif

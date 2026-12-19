@@ -27,7 +27,7 @@ static class LocalApps {
     }
 
     static InstalledApp Read(AppEntry app) {
-        using (var key = Registry.CurrentUser.OpenSubKey(UninstallRoot + app.uninstallKey)) {
+        using (var key = OpenEntry(app, false)) {
             if (key == null) return null;
             string uninstaller = ExecutableOf(key.GetValue("UninstallString") as string);
             string folder = ((key.GetValue("InstallLocation") as string) ?? "").Trim('"', ' ').TrimEnd('\\');
@@ -79,7 +79,7 @@ static class LocalApps {
 
     public static void Install(AppEntry app, Release release, InstallerFile setup) {
         RequireClosed(app);
-        int code = Run(setup.FilePath, app.type == "inno" ? "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-" : "/S");
+        int code = Run(setup.FilePath, Silent(app) + (app.type == "inno" ? " /SP-" : ""));
         if (code != 0) throw new IOException("The installer stopped (code " + code + ").");
         var installed = Find(app);
         if (installed == null || installed.Version < release.Version)
@@ -92,7 +92,15 @@ static class LocalApps {
         RequireClosed(app);
         if (installed.Uninstaller == null || !File.Exists(installed.Uninstaller))
             throw new FileNotFoundException("The uninstaller is missing. Install " + app.name + " again, then remove it.");
-        Run(installed.Uninstaller, app.type == "inno" ? "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" : "/S");
+        Remove(app, installed, installed.Uninstaller);
+    }
+
+    /// <summary>The options that make the app's installer and uninstaller work without a window.</summary>
+    public static string Silent(AppEntry app) { return app.type == "inno" ? "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" : "/S"; }
+
+    /// <summary>Runs an uninstaller and waits until the app is really gone.</summary>
+    public static void Remove(AppEntry app, InstalledApp installed, string uninstaller) {
+        Run(uninstaller, Silent(app));
         // Uninstallers continue from a temporary copy, so their first process ending proves nothing.
         var clock = Stopwatch.StartNew();
         while (Registered(app) || File.Exists(installed.Executable)) {
@@ -102,7 +110,11 @@ static class LocalApps {
     }
 
     static bool Registered(AppEntry app) {
-        using (var key = Registry.CurrentUser.OpenSubKey(UninstallRoot + app.uninstallKey)) return key != null;
+        using (var key = OpenEntry(app, false)) return key != null;
+    }
+
+    public static RegistryKey OpenEntry(AppEntry app, bool writable) {
+        return Registry.CurrentUser.OpenSubKey(UninstallRoot + app.uninstallKey, writable);
     }
 
     // No time limit: giving up on a running installer would let a second one start on the same files.
@@ -119,5 +131,12 @@ static class LocalApps {
         var start = new ProcessStartInfo(setup.FilePath, "/S /RELAUNCH") { UseShellExecute = false, WorkingDirectory = Path.GetTempPath() };
         using (Process.Start(start)) { }
         setup.Keep();
+    }
+
+    /// <summary>Starts the launcher's own uninstaller, which waits for this process to end.</summary>
+    public static void RemoveLauncher() {
+        string folder = Path.GetDirectoryName(typeof(LocalApps).Assembly.Location);
+        var start = new ProcessStartInfo(Path.Combine(folder, "Uninstall.exe"), "/S") { UseShellExecute = false, WorkingDirectory = Path.GetTempPath() };
+        using (Process.Start(start)) { }
     }
 }

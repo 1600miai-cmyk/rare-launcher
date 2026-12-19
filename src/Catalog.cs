@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -10,6 +10,8 @@ sealed class AppEntry {
     public string id { get; set; }
     public string name { get; set; }
     public string tagline { get; set; }
+    /// <summary>Optional: the folded section the app belongs to. Without it, the app is always visible.</summary>
+    public string section { get; set; }
     public string repo { get; set; }
     public string installer { get; set; }
     public string type { get; set; }
@@ -23,6 +25,7 @@ sealed class AppEntry {
 /// </summary>
 static class Catalog {
     sealed class Document {
+        public int revision { get; set; }
         public List<AppEntry> apps { get; set; }
     }
 
@@ -39,12 +42,22 @@ static class Catalog {
         return document.apps;
     }
 
+    /// <summary>A list older than the one built into this launcher would hide the apps it was released with.</summary>
+    public static bool IsOutdated(string json) {
+        return Revision(json) < Revision(Assets.Text("catalog.json"));
+    }
+
+    static int Revision(string json) {
+        return new JavaScriptSerializer().Deserialize<Document>(json).revision;
+    }
+
     // These values end up in URLs, file paths and registry paths: only plain names get through.
     static void Validate(AppEntry app) {
         if (app == null) throw new InvalidDataException("Empty app entry.");
         Require(app.id, @"\A[a-z0-9][a-z0-9-]{0,63}\z", "id");
         Require(app.name, @"\A[^\x00-\x1f]{1,60}\z", "name");
         Require(app.tagline, @"\A[^\x00-\x1f]{1,120}\z", "tagline");
+        if (app.section != null) Require(app.section, @"\A[^\x00-\x1f]{1,40}\z", "section");
         Require(app.repo, @"\A[A-Za-z0-9][A-Za-z0-9._-]{0,99}\z", "repo");
         Require(app.installer, @"\A[A-Za-z0-9][A-Za-z0-9._-]*(\{version\})?[A-Za-z0-9._-]*\.exe\z", "installer");
         Require(app.type, @"\A(nsis|inno)\z", "type");
@@ -59,7 +72,8 @@ static class Catalog {
 
     public static List<AppEntry> Local() {
         try {
-            if (File.Exists(CacheFile)) return Parse(File.ReadAllText(CacheFile));
+            string saved = File.Exists(CacheFile) ? File.ReadAllText(CacheFile) : null;
+            if (saved != null && !IsOutdated(saved)) return Parse(saved);
         } catch (Exception e) {
             if (!IsDataError(e)) throw;
             // An unreadable copy is replaced at the next successful check.
@@ -80,14 +94,5 @@ static class Catalog {
     static bool IsDataError(Exception e) {
         return e is IOException || e is UnauthorizedAccessException || e is InvalidDataException ||
             e is ArgumentException || e is InvalidOperationException;
-    }
-}
-
-static class Assets {
-    public static Stream Open(string name) {
-        return typeof(Assets).Assembly.GetManifestResourceStream(name);
-    }
-    public static string Text(string name) {
-        using (var reader = new StreamReader(Open(name))) return reader.ReadToEnd();
     }
 }

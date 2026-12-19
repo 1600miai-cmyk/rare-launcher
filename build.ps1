@@ -5,26 +5,19 @@ $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 New-Item -ItemType Directory -Force bin, work | Out-Null
 
-$framework = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
-$makensis = @("$env:USERPROFILE\RareSniffer-Tools\nsis\Bin\makensis.exe", "${env:ProgramFiles(x86)}\NSIS\makensis.exe", "$env:ProgramFiles\NSIS\makensis.exe") |
-    Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-if (!$makensis) { throw 'NSIS is missing. Install it from https://nsis.sourceforge.io' }
-
-$references = 'System.dll', 'System.Core.dll', 'System.Web.Extensions.dll', 'System.Xaml.dll', 'WPF\WindowsBase.dll',
-    'WPF\PresentationCore.dll', 'WPF\PresentationFramework.dll', 'WPF\UIAutomationTypes.dll', 'WPF\UIAutomationClient.dll' |
-    ForEach-Object { "/r:$framework\$_" }
+. "$PSScriptRoot\tools\installer.ps1"
 $resources = @('/resource:catalog.json,catalog.json')
 $resources += Get-ChildItem src\*.xaml | ForEach-Object { "/resource:src\$($_.Name),$($_.Name)" }
 $resources += Get-ChildItem icons\*.png | ForEach-Object { "/resource:icons\$($_.Name),icons/$($_.Name)" }
 
-function Invoke-Compiler([string[]]$Options) {
-    & "$framework\csc.exe" /nologo /codepage:65001 /optimize+ /warnaserror+ /platform:x64 $Options
-    if ($LASTEXITCODE) { throw 'Compilation failed.' }
-}
-function New-Installer([hashtable]$Values) {
-    $defines = $Values.GetEnumerator() | ForEach-Object { "/D$($_.Key)=$($_.Value)" }
+# The NSIS engine, then the window in front of it.
+function New-Installer([hashtable]$Values, [string]$Output) {
+    $engine = "$PSScriptRoot\work\$($Values.ID)-engine.exe"
+    $defines = ($Values + @{ OUTFILE = $engine }).GetEnumerator() | ForEach-Object { "/D$($_.Key)=$($_.Value)" }
     & $makensis /V2 /WX $defines installer\app.nsi
     if ($LASTEXITCODE) { throw 'The installer could not be built.' }
+    $app = @{ id = $Values.ID; name = $Values.NAME; type = 'nsis'; uninstallKey = $Values.ID; exe = $Values.EXE }
+    New-StyledInstaller $app $Values.VERSION $engine $Values.ICON $Output -OwnUninstall:([bool]$Values.OWNUNINSTALL)
 }
 function Get-Stage([string]$Name, [string[]]$Files) {
     $stage = "$PSScriptRoot\work\$Name"
@@ -38,10 +31,9 @@ Invoke-Compiler (@('/target:winexe', '/out:bin\RareLauncher.exe', '/win32icon:de
     $references + $resources + 'src\*.cs')
 $version = [Diagnostics.FileVersionInfo]::GetVersionInfo("$PSScriptRoot\bin\RareLauncher.exe").FileVersion -replace '\.0$'
 New-Installer @{
-    NAME = 'Rare Launcher'; ID = 'RareLauncher'; EXE = 'RareLauncher.exe'; VERSION = $version; DATA = 'RareLauncher'
+    NAME = 'Rare Launcher'; ID = 'RareLauncher'; EXE = 'RareLauncher.exe'; VERSION = $version; DATA = 'RareLauncher'; OWNUNINSTALL = 1
     SRC = Get-Stage 'launcher' 'bin\RareLauncher.exe'; ICON = "$PSScriptRoot\design\RareLauncher.ico"
-    OUTFILE = "$PSScriptRoot\bin\RareLauncher-Setup.exe"
-}
+} "$PSScriptRoot\bin\RareLauncher-Setup.exe"
 Write-Output "Rare Launcher $version is ready in bin\"
 
 if ($Test) {
@@ -51,8 +43,7 @@ if ($Test) {
         New-Installer @{
             NAME = 'Rare Test'; ID = 'RareTest'; EXE = 'RareTest.exe'; VERSION = $v
             SRC = Get-Stage "test-$v" 'work\RareTest.exe', 'README.md'; ICON = "$PSScriptRoot\design\RareLauncher.ico"
-            OUTFILE = "$PSScriptRoot\work\RareTest-Setup-$v.exe"
-        }
+        } "$PSScriptRoot\work\RareTest-Setup-$v.exe"
     }
     Invoke-Compiler (@('/target:exe', '/out:work\Tests.exe', '/main:Tests', '/win32manifest:src\app.manifest') + $references + $resources + 'src\*.cs' + 'tests\Tests.cs')
     & work\Tests.exe
