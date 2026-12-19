@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.Win32;
@@ -66,8 +67,45 @@ static class LocalApps {
 
     /// <summary>Closes the app's window like its own close button does: it can still refuse, or ask to save.</summary>
     public static void AskToClose(AppEntry app) {
-        OnEach(app, process => process.CloseMainWindow());
+        OnEach(app, process => {
+            if (process.MainWindowHandle != IntPtr.Zero) process.CloseMainWindow();
+            else if (app.background != null) CloseHidden(process.Id);
+        });
         for (int i = 0; i < PoliteTries && IsOpen(app); i++) Thread.Sleep(PoliteWait);
+    }
+
+    /// <summary>
+    /// An app that works near the clock has no window to close and nothing to save: the launcher closes it itself.
+    /// True when it did. With a window open, the person closes it first, as for any app.
+    /// </summary>
+    public static bool StopBackground(AppEntry app) {
+        if (app.background == null || !IsOpen(app)) return false;
+        bool window = false;
+        OnEach(app, process => window |= process.MainWindowHandle != IntPtr.Zero);
+        if (window) return false;
+        AskToClose(app);
+        return !IsOpen(app);
+    }
+
+    static void StartBackground(AppEntry app) {
+        var installed = Find(app);
+        if (installed == null || !File.Exists(installed.Executable)) return;
+        using (Process.Start(new ProcessStartInfo(installed.Executable, app.background) { WorkingDirectory = installed.Folder, UseShellExecute = false })) { }
+    }
+
+    const uint CloseMessage = 0x0010;   // WM_CLOSE
+    delegate bool EachWindow(IntPtr window, IntPtr value);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EachWindow each, IntPtr value);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr first, IntPtr second);
+
+    static void CloseHidden(int id) {
+        EnumWindows((window, value) => {
+            int owner;
+            GetWindowThreadProcessId(window, out owner);
+            if (owner == id) PostMessage(window, CloseMessage, IntPtr.Zero, IntPtr.Zero);
+            return true;
+        }, IntPtr.Zero);
     }
 
     /// <summary>Only when the person asks for it.</summary>
@@ -108,7 +146,13 @@ static class LocalApps {
     public static void Install(AppEntry app, Release release, InstallerFile setup) {
         string refusal = app.Refusal(WindowsBuild);
         if (refusal != null) throw new NotSupportedException(refusal);
+        bool worked = StopBackground(app);
         RequireClosed(app);
+        try { RunSetup(app, release, setup); }
+        finally { if (worked) StartBackground(app); }   // it goes on as before, updated or not
+    }
+
+    static void RunSetup(AppEntry app, Release release, InstallerFile setup) {
         int code = Run(setup.FilePath, Silent(app) + (app.type == "inno" ? " /SP-" : ""));
         if (code != 0) throw new IOException("The installation did not finish (code " + code + "). Close " + app.name + " if it is open, then try again.");
         var installed = Find(app);
@@ -119,6 +163,7 @@ static class LocalApps {
     public static void Uninstall(AppEntry app) {
         var installed = Find(app);
         if (installed == null) return;
+        StopBackground(app);
         RequireClosed(app);
         if (installed.Uninstaller == null || !File.Exists(installed.Uninstaller))
             throw new FileNotFoundException("The uninstaller is missing. Install " + app.name + " again, then remove it.");

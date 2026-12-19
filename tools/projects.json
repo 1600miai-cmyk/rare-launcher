@@ -30,5 +30,16 @@
     "output": "bin",
     "installer": "RareCut-Setup-v{version}.exe",
     "extras": ["dependencies/engine.zip", "dependencies/CutterMenu.msix"]
+  },
+  "rare-organizer": {
+    "title": "Rare Organizer",
+    "repo": "rare-organizer",
+    "versionFile": "src/Program.cs",
+    "versionPattern": "AssemblyVersion\\(\"(\\d+\\.\\d+\\.\\d+)\\.0\"\\)",
+    "build": ["./tests/run.ps1", "./build-installer.ps1 -EngineOnly -Compiler $env:NSIS"],
+    "icon": "design/RareOrganizer.ico",
+    "output": "bin",
+    "installer": "RareOrganizer-Setup-{version}.exe",
+    "extras": []
   }
 }

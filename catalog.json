@@ -23,6 +23,18 @@
       "windows": 17763
     },
     {
+      "id": "rare-organizer",
+      "name": "Rare Organizer",
+      "tagline": "Sort new files automatically.",
+      "repo": "rare-organizer",
+      "installer": "RareOrganizer-Setup-{version}.exe",
+      "type": "nsis",
+      "uninstallKey": "RareOrganizer",
+      "exe": "RareOrganizer.exe",
+      "background": "--background",
+      "windows": 17763
+    },
+    {
       "id": "very-rare-grabber",
       "name": "Very Rare Grabber",
       "tagline": "Save videos and music from a link.",
