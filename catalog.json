@@ -35,6 +35,16 @@
       "windows": 17763
     },
     {
+      "id": "rare-fps",
+      "name": "Rare FPS",
+      "tagline": "See your FPS in game.",
+      "repo": "rare-fps",
+      "installer": "RareFPS-Setup-{version}.exe",
+      "type": "nsis",
+      "uninstallKey": "RareFPS",
+      "exe": "RareFPS.exe"
+    },
+    {
       "id": "very-rare-grabber",
       "name": "Rare Grabber",
       "tagline": "Save videos and music from a link.",
