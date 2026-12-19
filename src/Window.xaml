@@ -7,8 +7,7 @@
       <DockPanel>
         <StackPanel x:Name="WindowTools" DockPanel.Dock="Right" Orientation="Horizontal">
           <StackPanel x:Name="Actions" Orientation="Horizontal" Margin="0,0,12,0" VerticalAlignment="Center">
-            <Button x:Name="UpdateLauncher" Style="{StaticResource PrimaryPill}" Visibility="Collapsed"/>
-            <Button x:Name="Check" Style="{StaticResource Pill}" Content="Check for updates"/>
+            <Button x:Name="Update" Style="{StaticResource PrimaryPill}" Content="Update"/>
           </StackPanel>
           <Button x:Name="Minimize" Style="{StaticResource CaptionButton}" Content="&#xE921;" ToolTip="Minimize" AutomationProperties.Name="Minimize"/>
           <Button x:Name="Maximize" Style="{StaticResource CaptionButton}" Content="&#xE922;" ToolTip="Maximize" AutomationProperties.Name="Maximize or restore"/>
@@ -49,6 +48,20 @@
       <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,9,0" Padding="0,0,6,0">
         <StackPanel x:Name="Apps" Margin="0,0,0,14"/>
       </ScrollViewer>
+      <Border x:Name="NewVersion" Grid.Row="1" Grid.RowSpan="2" Margin="-21,0,0,0" CornerRadius="0,0,8,8" Background="#CC000000" Visibility="Collapsed"
+              KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle">
+        <Border x:Name="NewVersionCard" Background="#0D0D0D" BorderBrush="#2A2A2A" BorderThickness="1" CornerRadius="16" Padding="30,28,30,28" Width="440"
+                HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,71">
+          <StackPanel>
+            <TextBlock Text="New version available" FontSize="30" FontWeight="Bold"/>
+            <TextBlock x:Name="NewVersionText" FontSize="15" Margin="1,10,0,24" Foreground="#9A9A9A" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"/>
+            <StackPanel Orientation="Horizontal">
+              <Button x:Name="UpdateNow" Style="{StaticResource PrimaryPill}" Height="32" Margin="0,0,8,0" Padding="20,0" FontSize="14" Content="Update" AutomationProperties.Name="Update Rare Launcher"/>
+              <Button x:Name="Later" Style="{StaticResource Pill}" Height="32" Margin="0" Padding="20,0" FontSize="14" Content="Later"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </Border>
     </Grid>
   </Border>
 </Window>

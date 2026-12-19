@@ -27,6 +27,7 @@ sealed class AppRow {
     bool confirming, checking, working, sweeping;
 
     public readonly Border View;
+    public string Id { get { return app.id; } }
     public string Section { get { return app.section; } }
     public bool Busy { get; private set; }
     public bool HasUpdate { get { return installed != null && release != null && release.Version > installed.Version; } }
@@ -38,7 +39,6 @@ sealed class AppRow {
         this.github = github;
         using (var layout = Assets.Open("Row.xaml")) View = (Border)XamlReader.Load(layout);
         Find<TextBlock>("AppName").Text = app.name;
-        Find<TextBlock>("Tagline").Text = app.tagline;
         status = Find<TextBlock>("Status");
         track = Find<Border>("Track");
         fill = Find<Border>("Fill");
@@ -153,6 +153,8 @@ sealed class AppRow {
     async void Download() {
         var wanted = release;
         if (Busy || wanted == null) return;
+        problem = app.Refusal(LocalApps.WindowsBuild);
+        if (problem != null) { Refresh(); return; }   // said before the download, not after
         string verb = installed == null ? "Installing…" : "Updating…";
         Busy = true;
         problem = null;

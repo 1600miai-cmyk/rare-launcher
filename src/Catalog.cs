@@ -9,7 +9,6 @@ using System.Web.Script.Serialization;
 sealed class AppEntry {
     public string id { get; set; }
     public string name { get; set; }
-    public string tagline { get; set; }
     /// <summary>Optional: the folded section the app belongs to. Without it, the app is always visible.</summary>
     public string section { get; set; }
     public string repo { get; set; }
@@ -17,6 +16,16 @@ sealed class AppEntry {
     public string type { get; set; }
     public string uninstallKey { get; set; }
     public string exe { get; set; }
+    /// <summary>Optional: the oldest Windows build the app works on, for example 17763. Zero means any.</summary>
+    public int windows { get; set; }
+
+    const int Windows11 = 22000;
+
+    /// <summary>Why this Windows cannot run the app, or null when it can.</summary>
+    public string Refusal(int build) {
+        if (build >= windows) return null;
+        return name + " needs " + (windows >= Windows11 ? "Windows 11." : "a newer version of Windows 10. Run Windows Update, then try again.");
+    }
 }
 
 /// <summary>
@@ -56,7 +65,6 @@ static class Catalog {
         if (app == null) throw new InvalidDataException("Empty app entry.");
         Require(app.id, @"\A[a-z0-9][a-z0-9-]{0,63}\z", "id");
         Require(app.name, @"\A[^\x00-\x1f]{1,60}\z", "name");
-        Require(app.tagline, @"\A[^\x00-\x1f]{1,120}\z", "tagline");
         if (app.section != null) Require(app.section, @"\A[^\x00-\x1f]{1,40}\z", "section");
         Require(app.repo, @"\A[A-Za-z0-9][A-Za-z0-9._-]{0,99}\z", "repo");
         Require(app.installer, @"\A[A-Za-z0-9][A-Za-z0-9._-]*(\{version\})?[A-Za-z0-9._-]*\.exe\z", "installer");

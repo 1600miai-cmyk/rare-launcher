@@ -1,5 +1,5 @@
 {
-  "revision": 1,
+  "revision": 2,
   "apps": [
     {
       "id": "rare-sniffer",
@@ -19,7 +19,8 @@
       "installer": "RareCut-Setup-v{version}.exe",
       "type": "inno",
       "uninstallKey": "RareCut.Desktop_is1",
-      "exe": "RareCut.exe"
+      "exe": "RareCut.exe",
+      "windows": 17763
     },
     {
       "id": "very-rare-grabber",
@@ -30,7 +31,8 @@
       "installer": "VeryRareGrabber-Setup.exe",
       "type": "inno",
       "uninstallKey": "{6E0B7C1A-3F5D-4B8E-9C2A-7D1F0E4A5B66}_is1",
-      "exe": "VeryRareGrabber.exe"
+      "exe": "VeryRareGrabber.exe",
+      "windows": 17763
     }
   ]
 }

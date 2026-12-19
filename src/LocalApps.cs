@@ -16,6 +16,10 @@ sealed class InstalledApp {
 static class LocalApps {
     const string UninstallRoot = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\";
     static readonly TimeSpan RemovalLimit = TimeSpan.FromMinutes(2);
+    static readonly TimeSpan PoliteWait = TimeSpan.FromMilliseconds(200);
+    const int PoliteTries = 20;
+
+    public static int WindowsBuild { get { return Environment.OSVersion.Version.Build; } }
 
     /// <summary>The installed app, or null. An entry Windows cannot give us counts as not installed.</summary>
     public static InstalledApp Find(AppEntry app) {
@@ -55,6 +59,31 @@ static class LocalApps {
         return running;
     }
 
+    public static bool IsOpen(AppEntry app) {
+        var installed = Find(app);
+        return installed != null && IsRunning(installed);
+    }
+
+    /// <summary>Closes the app's window like its own close button does: it can still refuse, or ask to save.</summary>
+    public static void AskToClose(AppEntry app) {
+        OnEach(app, process => process.CloseMainWindow());
+        for (int i = 0; i < PoliteTries && IsOpen(app); i++) Thread.Sleep(PoliteWait);
+    }
+
+    /// <summary>Only when the person asks for it.</summary>
+    public static void ForceClose(AppEntry app) { OnEach(app, process => process.Kill()); }
+
+    static void OnEach(AppEntry app, Action<Process> act) {
+        var installed = Find(app);
+        if (installed == null) return;
+        foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(installed.Executable)))
+            using (process) {
+                try { if (SameFile(process, installed.Executable)) act(process); }
+                catch (Win32Exception) { }              // Windows refuses: the app stays open, and the window says so
+                catch (InvalidOperationException) { }   // it has just closed
+            }
+    }
+
     static bool SameFile(Process process, string path) {
         try { return String.Equals(process.MainModule.FileName, path, StringComparison.OrdinalIgnoreCase); }
         catch (Win32Exception) { return !Ended(process); }  // cannot tell which one: assume it is the app
@@ -68,8 +97,7 @@ static class LocalApps {
 
     // Closing the app for the user could lose their work, so the launcher asks instead.
     static void RequireClosed(AppEntry app) {
-        var installed = Find(app);
-        if (installed != null && IsRunning(installed))
+        if (IsOpen(app))
             throw new InvalidOperationException("Close " + app.name + " first, then try again.");
     }
 
@@ -78,9 +106,11 @@ static class LocalApps {
     }
 
     public static void Install(AppEntry app, Release release, InstallerFile setup) {
+        string refusal = app.Refusal(WindowsBuild);
+        if (refusal != null) throw new NotSupportedException(refusal);
         RequireClosed(app);
         int code = Run(setup.FilePath, Silent(app) + (app.type == "inno" ? " /SP-" : ""));
-        if (code != 0) throw new IOException("The installer stopped (code " + code + ").");
+        if (code != 0) throw new IOException("The installation did not finish (code " + code + "). Close " + app.name + " if it is open, then try again.");
         var installed = Find(app);
         if (installed == null || installed.Version < release.Version)
             throw new IOException("The installer ended, but " + app.name + " " + Versions.Show(release.Version) + " is not there.");

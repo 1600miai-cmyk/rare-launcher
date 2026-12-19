@@ -11,13 +11,14 @@ using System.Windows.Automation;
 
 /// <summary>
 /// Tests.exe            runs everything, including a real install, update and removal of the stand-in app "Rare Test".
-/// Tests.exe --demo     opens the launcher on the stand-in app, without GitHub.
+/// Tests.exe --demo     opens the launcher on the stand-in app, without GitHub. --news adds an app to the list later, --newer a new launcher.
+/// Tests.exe --from X   opens the launcher on the real apps, with the installers of folder X instead of GitHub's.
 /// Tests.exe --online   checks every app of catalog.json against its real release, without installing anything.
 /// </summary>
 static class Tests {
     static readonly string Work = Path.Combine(Path.GetDirectoryName(typeof(Tests).Assembly.Location));
     static readonly AppEntry Demo = new AppEntry {
-        id = "rare-test", name = "Rare Test", tagline = "A stand-in app.", repo = "rare-test",
+        id = "rare-test", name = "Rare Test", repo = "rare-test",
         installer = "RareTest-Setup-{version}.exe", type = "nsis", uninstallKey = "RareTest", exe = "RareTest.exe"
     };
     static readonly string Goodbye = Path.Combine(Work, "launcher-removed.txt");
@@ -26,11 +27,16 @@ static class Tests {
     [STAThread]
     static int Main(string[] args) {
         Catalog.CacheFile = Path.Combine(Work, "test-catalog.json");
-        if (args.Contains("--demo")) { Program.Run(new FakeGitHub(), new List<AppEntry> { Demo }); return 0; }
+        if (args.Contains("--demo")) {
+            Program.Run(new FakeGitHub { News = args.Contains("--news"), Newer = args.Contains("--newer") }, new List<AppEntry> { Demo });
+            return 0;
+        }
+        if (args.Contains("--from")) { Program.Run(new FolderGitHub(args[1]), Catalog.Parse(Assets.Text("catalog.json"))); return 0; }
         if (args.Contains("--demo-section")) { Demo.section = "Miscellaneous"; Program.Run(new FakeGitHub(), new List<AppEntry> { Demo }); return 0; }
         if (args.Contains("--demo-scramble")) { ScrambleDemo(); return 0; }
         if (args.Contains("--demo-uninstall")) {
-            Program.Run(() => new UninstallWindow(new List<AppEntry> { Demo }, () => false, () => File.WriteAllText(Goodbye, "")).View);
+            var gone = new AppEntry { id = "gone", name = "Rare Gone", type = "nsis", uninstallKey = "RareTestGone", exe = "RareTest.exe" };
+            Program.Run(() => new UninstallWindow(new List<AppEntry> { gone, Demo }, () => false, () => File.WriteAllText(Goodbye, "")).View);
             return 0;
         }
         if (args.Contains("--online")) { Online(); return failures; }
@@ -50,6 +56,11 @@ static class Tests {
         Check("the installer window installs, waits for the app to close and updates", SetupCycle);
         Check("the window opened from Windows' settings removes the app", RemoveCycle);
         Check("the uninstall window removes the launcher alone or with its apps", UninstallChoice);
+        Check("removing everything closes an open app and never goes back to the start", UninstallOpenApp);
+        Check("an app that cannot be removed does not keep the launcher", UninstallBrokenApp);
+        Check("an app too recent for this Windows says so", OldWindows);
+        Check("the Update button finds a new app and says when all is up to date", UpdateButton);
+        Check("a newer launcher is offered at opening, later or now", NewLauncher);
         Check("springs start at 0, end at 1 and only bounce when asked", Springs);
         Check("scrambled text always settles on the real phrase", ScrambledText);
         Check("the whole cycle works from the window", WindowCycle);
@@ -104,7 +115,7 @@ static class Tests {
         File.WriteAllText(Catalog.CacheFile, "not json");
         True(Catalog.Local().Count > 0, "a usable list");
         string bundled = Assets.Text("catalog.json");
-        string older = bundled.Replace("\"revision\": 1,", "").Replace("Rare Cutter", "Old name");
+        string older = bundled.Replace("\"revision\": 2,", "").Replace("Rare Cutter", "Old name");
         True(Catalog.IsOutdated(older) && !Catalog.IsOutdated(bundled), "an older list is recognised");
         File.WriteAllText(Catalog.CacheFile, older);
         True(Catalog.Local().All(a => a.name != "Old name"), "an older saved list is ignored");
@@ -256,13 +267,13 @@ static class Tests {
         var start = new ProcessStartInfo(typeof(Tests).Assembly.Location, "--demo") { UseShellExecute = false };
         using (var demo = Process.Start(start)) {
             try {
-                var window = WaitFor(() => { demo.Refresh(); return demo.MainWindowHandle == IntPtr.Zero ? null : AutomationElement.FromHandle(demo.MainWindowHandle); }, "the window opens");
+                var window = WindowOf(demo);
                 Click(window, "Install Rare Test");
                 Click(window, "Cancel Rare Test");
                 WaitText(window, "Version 1.0 · 0 MB", "Download cancelled.");
                 Click(window, "Install Rare Test");
                 WaitText(window, "Version 1.0 · Up to date");
-                Click(window, "Check for updates");
+                Click(window, "Update");
                 WaitText(window, "1 update available.");
                 Click(window, "Update Rare Test");
                 WaitText(window, "Version 1.1 · Up to date");
@@ -345,11 +356,119 @@ static class Tests {
         True(LocalApps.Find(Demo) == null, "the app is gone too");
     }
 
+    static void InstallDemo() {
+        var github = new FakeGitHub();
+        var release = github.Latest(Demo.repo, Demo.installer);
+        using (var setup = github.Download(release, new Progress<int>(), CancellationToken.None)) LocalApps.Install(Demo, release, setup);
+    }
+
+    static void RemoveEverything(AutomationElement window) {
+        Click(window, "Launcher and all apps");
+        Click(window, "Confirm");
+    }
+
+    static void UninstallOpenApp() {
+        InstallDemo();
+        LocalApps.Open(LocalApps.Find(Demo));
+        WaitFor(() => Process.GetProcessesByName("RareTest").FirstOrDefault(p => p.MainWindowHandle != IntPtr.Zero), "the app opens");
+        UseUninstaller(RemoveEverything);
+        True(LocalApps.Find(Demo) == null, "the open app is closed and removed");
+        InstallDemo();
+        using (Process.Start(new ProcessStartInfo(LocalApps.Find(Demo).Executable, "--stubborn") { UseShellExecute = false })) { }
+        WaitFor(() => Process.GetProcessesByName("RareTest").FirstOrDefault(p => p.MainWindowHandle != IntPtr.Zero), "the app opens");
+        UseUninstaller(window => {
+            RemoveEverything(window);
+            WaitText(window, "Rare Test is open. Close it to continue.");
+            True(LocalApps.IsOpen(Demo), "never closed by force without a click");
+            Click(window, "Close it now");
+        });
+        True(LocalApps.Find(Demo) == null, "the stubborn app is removed");
+    }
+
+    static void UninstallBrokenApp() {
+        InstallDemo();
+        string broken = Path.Combine(Work, "broken");
+        Directory.CreateDirectory(broken);
+        File.WriteAllText(Path.Combine(broken, "RareTest.exe"), "");
+        const string entry = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\RareTestGone";
+        using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(entry)) {
+            key.SetValue("InstallLocation", broken);
+            key.SetValue("UninstallString", Path.Combine(broken, "missing.exe"));
+            key.SetValue("DisplayVersion", "1.0.0");
+        }
+        try {
+            UseUninstaller(window => {
+                RemoveEverything(window);
+                WaitText(window, "The uninstaller is missing. Install Rare Gone again, then remove it.");
+                True(LocalApps.Find(Demo) == null, "the other app is removed all the same");
+                Click(window, "Finish without it");
+            });
+        } finally {
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(entry, false);
+            Directory.Delete(broken, true);
+        }
+    }
+
+    static void OldWindows() {
+        var app = new AppEntry { name = "Rare Test", windows = 22000 };
+        True(app.Refusal(19045) == "Rare Test needs Windows 11.", "refused on Windows 10");
+        True(app.Refusal(22000) == null && app.Refusal(26100) == null, "accepted on Windows 11");
+        app.windows = 17763;
+        True(app.Refusal(17134).Contains("newer version of Windows 10") && app.Refusal(19045) == null, "old builds of Windows 10");
+        True(new AppEntry().Refusal(0) == null, "nothing is asked by default");
+        True(LocalApps.WindowsBuild > 17000, "the real build is read");
+        var future = new AppEntry { id = "rare-test", name = "Rare Test", uninstallKey = "RareTest", exe = "RareTest.exe", windows = 22000 + LocalApps.WindowsBuild };
+        Throws<NotSupportedException>(() => LocalApps.Install(future, null, null), "nothing is started");
+    }
+
+    static void UseDemo(string options, Action<Process, AutomationElement> use) {
+        File.Delete(Catalog.CacheFile);
+        using (var demo = Process.Start(new ProcessStartInfo(typeof(Tests).Assembly.Location, "--demo " + options) { UseShellExecute = false })) {
+            try {
+                use(demo, WindowOf(demo));
+            } finally { if (!demo.HasExited) demo.Kill(); File.Delete(Catalog.CacheFile); }
+        }
+    }
+
+    static AutomationElement Named(AutomationElement window, string name) {
+        return window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name));
+    }
+
+    static void UpdateButton() {
+        UseDemo("--news", (demo, window) => {
+            WaitText(window, "Pick an app. It installs in one click.");
+            True(Named(window, "Install Rare Second") == null && Named(window, "Later") == null, "only one app, and no pop-up");
+            Click(window, "Update");
+            WaitText(window, "New app: Rare Second. ");
+            WaitFor(() => Named(window, "Install Rare Second"), "the new app is on screen");
+            Click(window, "Update");
+            WaitText(window, "Everything is up to date.");
+        });
+    }
+
+    static void NewLauncher() {
+        UseDemo("--newer", (demo, window) => {
+            WaitText(window, "Rare Launcher 99.0 is ready.");
+            Click(window, "Later");
+            WaitFor(() => Named(window, "Later") == null ? "closed" : null, "the pop-up closes");
+            WaitText(window, "Rare Launcher 99.0 is ready. Click Update.");
+        });
+        // The stand-in plays the new launcher: its installer waits for this window to close, then opens it.
+        UseDemo("--newer", (demo, window) => {
+            Click(window, "Update Rare Launcher");
+            True(demo.WaitForExit(20000), "the old launcher closes");
+        });
+        var reopened = WaitFor(() => Process.GetProcessesByName("RareTest").FirstOrDefault(), "the new launcher opens by itself");
+        reopened.Kill();
+        reopened.WaitForExit();
+        LocalApps.Uninstall(Demo);
+    }
+
     static void UseUninstaller(Action<AutomationElement> use) {
         File.Delete(Goodbye);
         using (var process = Process.Start(new ProcessStartInfo(typeof(Tests).Assembly.Location, "--demo-uninstall") { UseShellExecute = false })) {
             try {
-                use(WaitFor(() => { process.Refresh(); return process.MainWindowHandle == IntPtr.Zero ? null : AutomationElement.FromHandle(process.MainWindowHandle); }, "the window opens"));
+                use(WindowOf(process));
                 True(process.WaitForExit(30000) && File.Exists(Goodbye), "the launcher is removed last");
             } finally { if (!process.HasExited) process.Kill(); }
         }
@@ -359,7 +478,7 @@ static class Tests {
     static void UseSetup(string version, Action<Process, AutomationElement> use) {
         using (var setup = Process.Start(new ProcessStartInfo(Path.Combine(Work, "RareTest-Setup-" + version + ".exe")) { UseShellExecute = false })) {
             try {
-                use(setup, WaitFor(() => { setup.Refresh(); return setup.MainWindowHandle == IntPtr.Zero ? null : AutomationElement.FromHandle(setup.MainWindowHandle); }, "the installer opens"));
+                use(setup, WindowOf(setup));
             } finally { if (!setup.HasExited) setup.Kill(); }
         }
     }
@@ -403,9 +522,10 @@ static class Tests {
         var start = new ProcessStartInfo(typeof(Tests).Assembly.Location, "--demo-section") { UseShellExecute = false };
         using (var demo = Process.Start(start)) {
             try {
-                var window = WaitFor(() => { demo.Refresh(); return demo.MainWindowHandle == IntPtr.Zero ? null : AutomationElement.FromHandle(demo.MainWindowHandle); }, "the window opens");
+                var window = WindowOf(demo);
                 Func<string, AutomationElement> find = name => window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name));
-                var bar = (TogglePattern)WaitFor(() => find("Miscellaneous"), "the bar").GetCurrentPattern(TogglePattern.Pattern);
+                var foldable = new AndCondition(new PropertyCondition(AutomationElement.NameProperty, "Miscellaneous"), new PropertyCondition(AutomationElement.IsTogglePatternAvailableProperty, true));   // its label has the same name
+                var bar = (TogglePattern)WaitFor(() => window.FindFirst(TreeScope.Descendants, foldable), "the bar").GetCurrentPattern(TogglePattern.Pattern);
                 True(find("Rare Test") == null, "the app is hidden at first");
                 bar.Toggle();
                 WaitFor(() => find("Install Rare Test"), "the app appears");
@@ -415,6 +535,16 @@ static class Tests {
                 True(demo.WaitForExit(10000), "the window closes");
             } finally { if (!demo.HasExited) demo.Kill(); }
         }
+    }
+
+    // A window seen before WPF has filled it stays empty for whoever is looking: wait for the real one.
+    static AutomationElement WindowOf(Process process) {
+        return WaitFor(() => {
+            process.Refresh();
+            if (process.MainWindowHandle == IntPtr.Zero) return null;
+            var window = AutomationElement.FromHandle(process.MainWindowHandle);
+            return window.Current.FrameworkId == "WPF" ? window : null;
+        }, "the window opens");
     }
 
     static T WaitFor<T>(Func<T> find, string what) where T : class {
@@ -433,8 +563,11 @@ static class Tests {
         ((InvokePattern)button.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
     }
     static void WaitText(AutomationElement window, params string[] accepted) {
-        WaitFor(() => accepted.Select(t => window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, t))).FirstOrDefault(e => e != null),
-            "text \"" + accepted[0] + "\"");
+        try { WaitFor(() => accepted.Select(t => Named(window, t)).FirstOrDefault(e => e != null), "text \"" + accepted[0] + "\""); }
+        catch (TimeoutException e) {
+            var texts = window.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text)).Cast<AutomationElement>();
+            throw new TimeoutException(e.Message + ". On screen: " + String.Join(" | ", texts.Select(t => t.Current.Name)));
+        }
     }
 
     static void Online() {
@@ -453,9 +586,23 @@ static class Tests {
 
     /// <summary>Serves the stand-in installers from disk. 1.1.0 is "published" once 1.0.0 is installed.</summary>
     sealed class FakeGitHub : GitHub {
-        public override string CatalogText() { throw new WebException("No catalog in the tests."); }
+        public bool News, Newer;
+        int lists;
+
+        public override string CatalogText() {
+            if (!News) throw new WebException("No catalog in the tests.");
+            string entry = new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(Demo).Replace("\"section\":null,", "");
+            string second = entry.Replace("Rare Test", "Rare Second").Replace("\"id\":\"rare-test\"", "\"id\":\"rare-second\"").Replace("\"uninstallKey\":\"RareTest\"", "\"uninstallKey\":\"RareSecond\"");
+            return "{\"revision\":1000,\"apps\":[" + entry + (++lists > 1 ? "," + second : "") + "]}";
+        }
+        public override byte[] Icon(AppEntry app) { throw new WebException("No icon in the tests."); }
         public override Release Latest(string repo, string installer) {
-            if (repo == LauncherRepo) return null;
+            if (repo == LauncherRepo) {
+                if (!Newer) return null;
+                var launcher = Latest(Demo.repo, Demo.installer);
+                launcher.Version = V("99.0");
+                return launcher;
+            }
             string version = LocalApps.Find(Demo) == null ? "1.0.0" : "1.1.0";
             var data = File.ReadAllBytes(Setup(version));
             return new Release { Version = V(version), Tag = "v" + version, Repo = repo, FileName = Path.GetFileName(Setup(version)), Size = data.Length, Sha256 = Hash(data) };
@@ -466,5 +613,26 @@ static class Tests {
             using (var input = File.OpenRead(Path.Combine(Work, release.FileName))) return InstallerFile.Receive(input, release, progress, token);
         }
         static string Setup(string version) { return Path.Combine(Work, "RareTest-Setup-" + version + ".exe"); }
+    }
+
+    /// <summary>Real installers that are not published yet. versions.json gives the version of each repository.</summary>
+    sealed class FolderGitHub : GitHub {
+        readonly string folder;
+        readonly Dictionary<string, string> versions;
+        public FolderGitHub(string folder) {
+            this.folder = Path.GetFullPath(folder);
+            versions = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string, string>>(File.ReadAllText(Path.Combine(this.folder, "versions.json")));
+        }
+        public override string CatalogText() { throw new IOException("The built-in list is used, and nothing is saved on this PC."); }
+        public override Release Latest(string repo, string installer) {
+            string version;
+            if (!versions.TryGetValue(repo, out version)) return null;
+            string name = installer.Replace("{version}", version);
+            var data = File.ReadAllBytes(Path.Combine(folder, name));
+            return new Release { Version = V(version), Tag = "v" + version, Repo = repo, FileName = name, Size = data.Length, Sha256 = Hash(data) };
+        }
+        public override InstallerFile Download(Release release, IProgress<int> progress, CancellationToken token) {
+            using (var input = File.OpenRead(Path.Combine(folder, release.FileName))) return InstallerFile.Receive(input, release, progress, token);
+        }
     }
 }

@@ -10,6 +10,14 @@ sealed class SetupWindow : PanelWindow {
 
     public SetupWindow(Product product) : base(product.Name + " Setup", product.Name, product.Offered()) {
         this.product = product;
+        string refusal = product.app.Refusal(LocalApps.WindowsBuild);
+        if (refusal != null) {
+            SetTitle("Sorry,", "not on this PC.");
+            Hint.Text = refusal;
+            Action.Content = "Close";
+            Action.Click += delegate { View.Close(); };
+            return;
+        }
         SetTitle("Rare apps,", "all in one place.");
         Action.Click += delegate { if (done) Open(); else Install(); };
         Offer();
