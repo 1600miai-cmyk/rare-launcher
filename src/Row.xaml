@@ -14,10 +14,10 @@
     </StackPanel>
     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
       <Button x:Name="Cancel" Style="{StaticResource Pill}" Content="Cancel"/>
-      <Button x:Name="Uninstall" Style="{StaticResource Pill}" Content="Uninstall"/>
-      <Button x:Name="Open" Style="{StaticResource Pill}" Content="Open"/>
       <Button x:Name="Update" Style="{StaticResource PrimaryPill}" Content="Update"/>
       <Button x:Name="Install" Style="{StaticResource PrimaryPill}" Content="Install"/>
+      <Button x:Name="Open" Style="{StaticResource LightPill}" Content="Open"/>
+      <Button x:Name="Uninstall" Style="{StaticResource QuietPill}" Content="Uninstall"/>
     </StackPanel>
   </Grid>
 </Border>
