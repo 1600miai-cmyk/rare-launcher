@@ -45,6 +45,16 @@
       "exe": "RareFPS.exe"
     },
     {
+      "id": "rare-replay",
+      "name": "Rare Replay",
+      "tagline": "Keep NVIDIA Instant Replay on.",
+      "repo": "rare-replay",
+      "installer": "RareReplay-Setup-{version}.exe",
+      "type": "nsis",
+      "uninstallKey": "RareReplay",
+      "exe": "RareReplay.exe"
+    },
+    {
       "id": "very-rare-grabber",
       "name": "Rare Grabber",
       "tagline": "Save videos and music from a link.",
