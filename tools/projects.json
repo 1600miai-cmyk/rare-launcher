@@ -41,5 +41,16 @@
     "output": "bin",
     "installer": "RareOrganizer-Setup-{version}.exe",
     "extras": []
+  },
+  "rare-replay": {
+    "title": "Rare Replay",
+    "repo": "rare-replay",
+    "versionFile": "src/app/AssemblyInfo.cs",
+    "versionPattern": "AssemblyVersion\\(\"(\\d+\\.\\d+\\.\\d+)\\.0\"\\)",
+    "build": ["./build.ps1 -Test -Compiler $env:NSIS"],
+    "icon": "src/RareReplay.ico",
+    "output": "bin",
+    "installer": "RareReplay-Setup-{version}.exe",
+    "extras": []
   }
 }
