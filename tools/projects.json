@@ -42,6 +42,16 @@
     "installer": "RareOrganizer-Setup-{version}.exe",
     "extras": []
   },
+  "rare-fps": {
+    "title": "Rare FPS",
+    "repo": "rare-fps",
+    "versionFile": "src/Program.cs",
+    "versionPattern": "AssemblyVersion\\(\"(\\d+\\.\\d+\\.\\d+)\\.0\"\\)",
+    "build": ["./tests/run.ps1", "./build-installer.ps1 -Compiler $env:NSIS", "$portable = 'bin/Rare FPS'; New-Item $portable -ItemType Directory -Force; Copy-Item dist/RareFPS.exe,PresentMon.exe,PresentMon-*.txt,LISEZ-MOI.txt $portable; Compress-Archive $portable dist/Rare-FPS-Windows-x64.zip -Force"],
+    "output": "dist",
+    "installer": "RareFPS-Setup-{version}.exe",
+    "extras": ["dist/Rare-FPS-Windows-x64.zip"]
+  },
   "rare-replay": {
     "title": "Rare Replay",
     "repo": "rare-replay",
