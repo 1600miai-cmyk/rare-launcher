@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Threading;
@@ -140,12 +141,18 @@ sealed class AppRow {
         sweeping = sweep;
     }
 
+    // "97 MB", or "0.3 MB" for the smallest apps.
+    static string Megabytes(long bytes) {
+        double size = bytes / 1000000.0;
+        return size.ToString(size < 1 ? "0.0" : "0", CultureInfo.InvariantCulture) + " MB";
+    }
+
     string Describe() {
         if (confirming) return "Remove " + app.name + " from this PC?";
         string current = installed == null ? "" : "Version " + Versions.Show(installed.Version) + " · ";
         if (problem != null) return current + problem;
         if (release == null) return current + (checking ? "Checking GitHub…" : "Not checked yet");
-        string offer = Versions.Show(release.Version) + " · " + (release.Size / 1000000.0).ToString("0") + " MB";
+        string offer = Versions.Show(release.Version) + " · " + Megabytes(release.Size);
         if (installed == null) return "Version " + offer;
         return current + (HasUpdate ? "Update to " + offer : "Up to date");
     }

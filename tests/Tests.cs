@@ -313,7 +313,7 @@ static class Tests {
                 var window = WindowOf(demo);
                 Click(window, "Install Rare Test");
                 Click(window, "Cancel Rare Test");
-                WaitText(window, "Version 1.0 · 0 MB", "Download cancelled.");
+                WaitText(window, "Version 1.0 · 0.2 MB", "Download cancelled.");
                 Click(window, "Install Rare Test");
                 WaitText(window, "Version 1.0 · Up to date");
                 Click(window, "Update");
@@ -502,7 +502,7 @@ static class Tests {
     static void RenumberedApp() {
         True(Process.Start(Path.Combine(Work, "RareTest-Setup-1.1.0.exe"), "/S").WaitForExit(30000), "1.1.0 is installed");
         UseDemo("--renumbered", (demo, window) => {
-            WaitText(window, "Version 1.1 · Update to 1.0 · 0 MB");
+            WaitText(window, "Version 1.1 · Update to 1.0 · 0.2 MB");
             Click(window, "Update Rare Test");
             WaitText(window, "Version 1.0 · Up to date");
             True(LocalApps.Find(Demo).Version == V("1.0.0"), "1.0.0 replaced it");
