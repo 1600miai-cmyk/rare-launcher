@@ -156,7 +156,7 @@ static class LocalApps {
         int code = Run(setup.FilePath, Silent(app) + (app.type == "inno" ? " /SP-" : ""));
         if (code != 0) throw new IOException("The installation did not finish (code " + code + "). Close " + app.name + " if it is open, then try again.");
         var installed = Find(app);
-        if (installed == null || installed.Version < release.Version)
+        if (installed == null || installed.Version != release.Version)
             throw new IOException("The installer ended, but " + app.name + " " + Versions.Show(release.Version) + " is not there.");
     }
 
