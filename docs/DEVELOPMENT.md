@@ -15,6 +15,7 @@ Une petite application Windows pour installer, mettre à jour, ouvrir et désins
 - Le bouton **Update**, en haut, cherche les nouvelles apps et les mises à jour. Si une nouvelle version du launcher existe, il se remplace et se rouvre seul. Une fenêtre le propose aussi à l'ouverture (**Update** ou **Later**).
 - La petite fenêtre « i » a son propre bouton, **Check for launcher updates**, qui ne regarde que le launcher et le met à jour.
 - Chaque app garde son propre bouton **Update**.
+- La dernière release publiée fait foi, même si son numéro est plus petit : toutes les apps sont reparties de 1.0. Les launchers 1.2.4 et plus anciens ne proposent que des numéros plus grands.
 
 ## Ajouter une app
 
@@ -67,7 +68,7 @@ Le script vérifie le dépôt, compile et prépare les fichiers sans rien envoye
 .\build.ps1 -Test
 ```
 
-Crée `bin\RareLauncher.exe` et `bin\RareLauncher-Setup.exe` avec le compilateur fourni par Windows et NSIS, puis lance les tests. Ils installent, mettent à jour et retirent une fausse app, « Rare Test ». `work\Tests.exe --online` télécharge et vérifie les vrais installeurs sans les lancer.
+Crée `bin\RareLauncher.exe` et `bin\RareLauncher-Setup.exe` avec le compilateur fourni par Windows et NSIS, puis lance les tests. Ils installent, mettent à jour et retirent une fausse app, « Rare Test ». `work\Tests.exe --only Update` ne lance que les tests dont le nom contient ce mot. `work\Tests.exe --online` télécharge et vérifie les vrais installeurs sans les lancer.
 
 | Emplacement | Contenu |
 | --- | --- |

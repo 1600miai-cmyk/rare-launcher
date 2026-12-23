@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
@@ -10,7 +9,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Shell;
 
@@ -98,7 +96,7 @@ sealed class MainWindow {
         if (launcherRelease != null && !rows.Any(r => r.Busy) && launcherDownload == null) ShowNewVersion();
     }
 
-    /// <summary>The Update button: looks for new apps, then replaces the launcher when a newer one exists.</summary>
+    /// <summary>The Update button: looks for new apps, then replaces the launcher when another version is published.</summary>
     async void UpdateAll() {
         newVersion.Visibility = Visibility.Collapsed;
         await CheckAll();
@@ -186,7 +184,7 @@ sealed class MainWindow {
         bool reached = true;
         try {
             var latest = await Task.Run(() => github.Latest(GitHub.LauncherRepo, GitHub.LauncherInstaller));
-            launcherRelease = latest != null && latest.Version > Current ? latest : null;
+            launcherRelease = latest != null && latest.Version != Current ? latest : null;
         } catch (Exception) {
             launcherRelease = null;   // the apps already say when GitHub is out of reach
             reached = false;

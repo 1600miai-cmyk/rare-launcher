@@ -11,7 +11,8 @@ using System.Windows.Automation;
 
 /// <summary>
 /// Tests.exe            runs everything, including a real install, update and removal of the stand-in app "Rare Test".
-/// Tests.exe --demo     opens the launcher on the stand-in app, without GitHub. --news adds an app to the list later, --newer a new launcher.
+/// Tests.exe --only X   runs the tests whose name contains X.
+/// Tests.exe --demo     opens the launcher on the stand-in app, without GitHub. --news adds an app to the list later, --newer a new launcher, --renumbered an app whose published number is lower.
 /// Tests.exe --from X   opens the launcher on the real apps, with the installers of folder X instead of GitHub's.
 /// Tests.exe --online   checks every app of catalog.json against its real release, without installing anything.
 /// </summary>
@@ -24,24 +25,25 @@ static class Tests {
     const string BackgroundVariable = "RARE_TEST_BACKGROUND";
     static readonly string Goodbye = Path.Combine(Work, "launcher-removed.txt");
     static int failures;
+    static string only = "";
 
     [STAThread]
     static int Main(string[] args) {
         Catalog.CacheFile = Path.Combine(Work, "test-catalog.json");
         Demo.background = Environment.GetEnvironmentVariable(BackgroundVariable);   // for the windows this program opens itself
         if (args.Contains("--demo")) {
-            Program.Run(new FakeGitHub { News = args.Contains("--news"), Newer = args.Contains("--newer") }, new List<AppEntry> { Demo });
+            Program.Run(new FakeGitHub { News = args.Contains("--news"), Newer = args.Contains("--newer"), Renumbered = args.Contains("--renumbered") }, new List<AppEntry> { Demo });
             return 0;
         }
         if (args.Contains("--from")) { Program.Run(new FolderGitHub(args[1]), Catalog.Parse(Assets.Text("catalog.json"))); return 0; }
         if (args.Contains("--demo-section")) { Demo.section = "Miscellaneous"; Program.Run(new FakeGitHub(), new List<AppEntry> { Demo }); return 0; }
-        if (args.Contains("--demo-scramble")) { ScrambleDemo(); return 0; }
         if (args.Contains("--demo-uninstall")) {
             var gone = new AppEntry { id = "gone", name = "Rare Gone", type = "nsis", uninstallKey = "RareTestGone", exe = "RareTest.exe" };
             Program.Run(() => new UninstallWindow(new List<AppEntry> { gone, Demo }, () => false, () => File.WriteAllText(Goodbye, "")).View);
             return 0;
         }
         if (args.Contains("--online")) { Online(); return failures; }
+        if (args.Contains("--only")) only = args[1];
         if (LocalApps.Find(Demo) != null) LocalApps.Uninstall(Demo);
         Check("versions compare across formats", VersionsCompare);
         Check("the bundled catalog is valid", BundledCatalog);
@@ -64,10 +66,11 @@ static class Tests {
         Check("an app too recent for this Windows says so", OldWindows);
         Check("the Update button finds a new app and says when all is up to date", UpdateButton);
         Check("an app added after this launcher shows its icon", DownloadedIcon);
+        Check("a published version with a lower number is still an update", RenumberedApp);
         Check("a newer launcher is offered at opening, later or now", NewLauncher);
         Check("the panel about the launcher checks and updates the launcher", LauncherPanel);
         Check("springs start at 0, end at 1 and only bounce when asked", Springs);
-        Check("scrambled text always settles on the real phrase", ScrambledText);
+        Check("scrambled text always settles on the real one", ScrambledText);
         Check("the whole cycle works from the window", WindowCycle);
         Check("a section stays folded until it is clicked", FoldedSection);
         Console.WriteLine(failures == 0 ? "All tests passed." : failures + " test(s) failed.");
@@ -75,6 +78,7 @@ static class Tests {
     }
 
     static void Check(string name, Action test) {
+        if (!name.Contains(only)) return;
         try { test(); Console.WriteLine("ok    " + name); }
         catch (Exception e) { failures++; Console.WriteLine("FAIL  " + name + "\n" + e); }
     }
@@ -349,7 +353,17 @@ static class Tests {
             True(setup.WaitForExit(10000), "the installer closes");
         });
         UseSetup("1.0.0", (setup, window) => {
-            WaitText(window, "Version 1.1 is installed. This one is older.");
+            WaitText(window, "Version 1.1 is installed. This one is 1.0.");
+            Click(window, "Install 1.0");
+            Click(window, "Open Rare Test");
+            True(LocalApps.Find(Demo).Version == V("1.0.0"), "1.0.0 is installed over 1.1.0");
+            True(setup.WaitForExit(10000), "the installer closes after opening the app again");
+        });
+        app = WaitFor(() => Process.GetProcessesByName("RareTest").FirstOrDefault(), "the app opens again");
+        app.Kill();
+        app.WaitForExit();
+        UseSetup("1.0.0", (setup, window) => {
+            WaitText(window, "Version 1.0 is already installed.");
             Click(window, "Close");
         });
         True(!Directory.EnumerateDirectories(Path.GetTempPath(), "RareSetup-*").Any(), "no temporary file is left");
@@ -485,6 +499,17 @@ static class Tests {
         });
     }
 
+    static void RenumberedApp() {
+        True(Process.Start(Path.Combine(Work, "RareTest-Setup-1.1.0.exe"), "/S").WaitForExit(30000), "1.1.0 is installed");
+        UseDemo("--renumbered", (demo, window) => {
+            WaitText(window, "Version 1.1 · Update to 1.0 · 0 MB");
+            Click(window, "Update Rare Test");
+            WaitText(window, "Version 1.0 · Up to date");
+            True(LocalApps.Find(Demo).Version == V("1.0.0"), "1.0.0 replaced it");
+        });
+        LocalApps.Uninstall(Demo);
+    }
+
     static void DownloadedIcon() {
         var picture = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Image);
         UseDemo("", (demo, window) => WaitFor(() => window.FindAll(TreeScope.Descendants, picture).Cast<AutomationElement>()
@@ -583,28 +608,15 @@ static class Tests {
     }
 
     static void ScrambledText() {
-        const string first = "See what fills your disk.", second = "Trim a clip.";
-        var line = new Scramble(first, second);
+        const string text = "See what fills your disk.";
+        var line = new Scramble(0, text);
+        int finished = 0;
+        line.Finished += delegate { finished++; };
         line.Advance(.1);
-        True(line.Shown.Length == first.Length && line.Shown != first, "it starts scrambled");
-        True(first.Select((c, i) => c != ' ' || line.Shown[i] == ' ').All(ok => ok), "spaces stay spaces");
-        for (int i = 0; i < 80; i++) line.Advance(.02);
-        True(line.Shown == first, "the first phrase settles");
-        line.Advance(3);
-        True(line.Phrase == second && line.Shown.Length == first.Length, "the next one decodes over the longer one");
-        for (int i = 0; i < 80; i++) line.Advance(.02);
-        True(line.Shown == second, "the extra letters are gone");
-    }
-
-    static void ScrambleDemo() {
-        var line = new Scramble("See what fills your disk.", "Trim a clip and export it.", "All in one place.") {
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Center, VerticalAlignment = System.Windows.VerticalAlignment.Center
-        };
-        new System.Windows.Application().Run(new System.Windows.Window {
-            Title = "Scramble text", Width = 760, Height = 320, Background = System.Windows.Media.Brushes.Black, Content = line,
-            FontFamily = new System.Windows.Media.FontFamily("Helvetica Neue, Helvetica, Arial"), FontSize = 32,
-            WindowStartupLocation = System.Windows.WindowStartupLocation.CenterScreen
-        });
+        True(line.Shown.Length == text.Length && line.Shown != text, "it starts scrambled");
+        True(text.Select((c, i) => c != ' ' || line.Shown[i] == ' ').All(ok => ok), "spaces stay spaces");
+        for (int i = 0; i < 80 && finished == 0; i++) line.Advance(.02);
+        True(line.Shown == text && finished == 1, "the text settles, and says so once");
     }
 
     static void FoldedSection() {
@@ -675,7 +687,7 @@ static class Tests {
 
     /// <summary>Serves the stand-in installers from disk. 1.1.0 is "published" once 1.0.0 is installed.</summary>
     sealed class FakeGitHub : GitHub {
-        public bool News, Newer;
+        public bool News, Newer, Renumbered;
         int lists;
 
         public override string CatalogText() {
@@ -695,7 +707,7 @@ static class Tests {
                 launcher.Version = V("99.0");
                 return launcher;
             }
-            string version = LocalApps.Find(Demo) == null ? "1.0.0" : "1.1.0";
+            string version = Renumbered || LocalApps.Find(Demo) == null ? "1.0.0" : "1.1.0";
             var data = File.ReadAllBytes(Setup(version));
             return new Release { Version = V(version), Tag = "v" + version, Repo = repo, FileName = Path.GetFileName(Setup(version)), Size = data.Length, Sha256 = Hash(data) };
         }

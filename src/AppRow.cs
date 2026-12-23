@@ -3,7 +3,6 @@ using System.IO;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Markup;
 using System.Windows.Media.Imaging;
@@ -30,7 +29,8 @@ sealed class AppRow {
     public string Id { get { return app.id; } }
     public string Section { get { return app.section; } }
     public bool Busy { get; private set; }
-    public bool HasUpdate { get { return installed != null && release != null && release.Version > installed.Version; } }
+    /// <summary>The published version is the right one, even when its number is lower: every app went back to 1.0.</summary>
+    public bool HasUpdate { get { return installed != null && release != null && release.Version != installed.Version; } }
     public bool IsInstalled { get { return installed != null; } }
     public event Action Changed = delegate { };
 

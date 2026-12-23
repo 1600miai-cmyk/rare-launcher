@@ -33,8 +33,8 @@ sealed class SetupWindow : PanelWindow {
             Action.Content = "Update";
             Hint.Text = "Version " + Versions.Show(installed) + " is installed. This one is " + Versions.Show(product.Offered()) + ".";
         } else if (installed > product.Offered()) {
-            Action.Content = "Go back to " + Versions.Show(product.Offered());
-            Hint.Text = "Version " + Versions.Show(installed) + " is installed. This one is older.";
+            Action.Content = "Install " + Versions.Show(product.Offered());   // older, or numbered again from 1.0
+            Hint.Text = "Version " + Versions.Show(installed) + " is installed. This one is " + Versions.Show(product.Offered()) + ".";
         } else {
             Action.Content = "Install again";
             Hint.Text = "Version " + Versions.Show(installed) + " is already installed.";
