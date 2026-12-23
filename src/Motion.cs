@@ -73,6 +73,7 @@ static class Motion {
     /// </summary>
     public static void Decode(TextBlock title, Canvas layer) {
         if (!Enabled) return;
+        layer.Children.Clear();   // the title changed before it had finished decoding
         var runs = title.Inlines.OfType<Run>().ToList();
         double wait = 0;
         int left = runs.Count;
