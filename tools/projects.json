@@ -62,5 +62,16 @@
     "output": "bin",
     "installer": "RareReplay-Setup-{version}.exe",
     "extras": []
+  },
+  "wlmouse-dongle": {
+    "title": "WLMouse Dongle",
+    "repo": "wlmouse-dongle",
+    "versionFile": "package.json",
+    "versionPattern": "\"version\":\\s*\"(\\d+\\.\\d+\\.\\d+)\"",
+    "build": ["npm run dist", "npm test"],
+    "icon": "background/icon.ico",
+    "output": "dist",
+    "installer": "WLMouseDongle-Setup-{version}.exe",
+    "extras": []
   }
 }
